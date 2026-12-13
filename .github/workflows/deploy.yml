@@ -62,6 +62,9 @@ jobs:
           # hawk-mod's lifecycle sync. Optional: unset, hawk-mod runs as before
           # and /hawkmod lifecycle says Google is not configured.
           LIFECYCLE_SHEET_ID: ${{ vars.LIFECYCLE_SHEET_ID }}
+          # Hawk Scope's WireGuard address, such as 10.88.0.2. Optional: unset,
+          # scope.<domain> isn't served (docs/hawk-scope.md).
+          HAWK_SCOPE_ADDRESS: ${{ vars.HAWK_SCOPE_ADDRESS }}
           # hawk-shop's Onshape API key. Optional: unset, CAD features return
           # 409 and the rest of Shop works. The base URL defaults in Compose.
           ONSHAPE_BASE_URL: ${{ vars.ONSHAPE_BASE_URL }}

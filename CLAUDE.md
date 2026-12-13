@@ -19,6 +19,11 @@ The apps live in their own repos and publish container images to GHCR:
 | hawk-eye | `FRC2713/hawk-eye` | `ghcr.io/frc2713/hawk-eye` | Scouting construction page and design docs |
 | hawk-learn | `FRC2713/software_training` | `ghcr.io/frc2713/hawk-learn` | Interactive Java software training curriculum |
 
+Hawk Scope (`FRC2713/hawk-scope`, robot-log library and queries) is the one
+exception to "single Linode": it runs in a container at home, reached over
+WireGuard, and installs its own releases there. The suite only routes
+`scope.<domain>` to it. Read `docs/hawk-scope.md` before changing its routes.
+
 Implication: bugs in an app's *behavior* belong in that app's repo, not here.
 This repo owns routing, wiring, env plumbing, and the deploy/update experience.
 

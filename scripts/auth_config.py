@@ -16,7 +16,12 @@ def checked(args, **kwargs):
     return result.stdout
 
 
-def prepare(target, directory, values):
+# Hawk Scope's routes and redirect trust, kept only when HAWK_SCOPE_ADDRESS is set.
+SCOPE_BLOCK = re.compile(r'^[ \t]*# hawk-scope begin\n.*?^[ \t]*# hawk-scope end\n', re.S | re.M)
+UPSTREAM = re.compile(r'(?:[0-9]{1,3}\.){3}[0-9]{1,3}:[0-9]{1,5}\Z')
+
+
+def prepare(target, directory, values, scope_upstream=None):
     for name in REQUIRED:
         if not values.get(name):
             raise ValueError('missing ' + name)
@@ -39,6 +44,8 @@ def prepare(target, directory, values):
     bits = re.search(rb'Public-Key: \((\d+) bit\)', info)
     if not bits or int(bits.group(1)) < 3072:
         raise ValueError('authentication RSA key must be at least 3072 bits')
+    if scope_upstream is not None and not UPSTREAM.fullmatch(scope_upstream):
+        raise ValueError('invalid Hawk Scope upstream')
     directory = Path(directory)
     try:
         directory.mkdir(mode=0o700)
@@ -53,6 +60,10 @@ def prepare(target, directory, values):
         text = (Path(target) / 'config/authentication' / source).read_text(encoding='utf-8')
         for name, value in replacements.items():
             text = text.replace('__' + name + '__', value)
+        if scope_upstream:
+            text = text.replace('__SCOPE_UPSTREAM__', scope_upstream)
+        else:
+            text = SCOPE_BLOCK.sub('', text)
         files[dest] = text.encode()
     for name, content in files.items():
         path = directory / name

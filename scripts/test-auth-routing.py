@@ -42,12 +42,13 @@ def main():
             serialization.PublicFormat.SubjectPublicKeyInfo))
         config = (ROOT/'config/authentication/Caddyfile.template').read_text()
         for a, b in {'__DOMAIN__':'suite.test', '__CLIENT_ID__':'123.456',
-                     '__CLIENT_SECRET__':'a'*32, '__TEAM_ID__':'TAPPROVED'}.items():
+                     '__CLIENT_SECRET__':'a'*32, '__TEAM_ID__':'TAPPROVED',
+                     '__SCOPE_UPSTREAM__':'hawk-scope:3000'}.items():
             config = config.replace(a, b)
         config = config.replace('admin localhost:2019', 'admin localhost:2019\n auto_https off')
         config = config.replace('metadata_url https://slack.com/.well-known/openid-configuration',
                                 'metadata_url http://provider:8080/.well-known/openid-configuration')
-        for host in ('apps','shop','mod','bot','scout','learn'):
+        for host in ('apps','shop','mod','bot','scout','learn','scope'):
             config = config.replace(host+'.suite.test {', 'http://'+host+'.suite.test:8080 {')
         (directory/'Caddyfile').write_text(config)
         (directory/'Caddyfile.maintenance').write_text((ROOT/'config/authentication/Caddyfile.maintenance').read_text().replace('__DOMAIN__','suite.test'))
@@ -61,6 +62,7 @@ class Handler(BaseHTTPRequestHandler):
   self.send_response(200); self.end_headers()
   self.wfile.write(json.dumps(dict(self.headers)).encode())
  do_POST = do_GET
+ do_PUT = do_GET
  do_HEAD = do_GET
  do_DELETE = do_GET
 HTTPServer(('0.0.0.0',3000), Handler).serve_forever()
@@ -69,7 +71,7 @@ HTTPServer(('0.0.0.0',3000), Handler).serve_forever()
         try:
             for suffix, args in [
                 ('provider', ['--network-alias','provider','hawk-auth-oidc-fixture:local']),
-                ('backend', sum((['--network-alias', app] for app in ('hawk-eye','hawk-shop','hawk-mod','hawk-bot','hawk-learn')), []) +
+                ('backend', sum((['--network-alias', app] for app in ('hawk-eye','hawk-shop','hawk-mod','hawk-bot','hawk-learn','hawk-scope')), []) +
                  ['-v',str(directory)+':/fixture:ro','python:3.14-alpine','python','/fixture/backend.py']),
                 ('gateway', ['-p','127.0.0.1::8080','-v',str(directory)+':/etc/hawk-auth:ro',
                  '-v',str(ROOT/'config/authentication/assets')+':/srv/auth-assets:ro',
@@ -367,6 +369,26 @@ HTTPServer(('0.0.0.0',3000), Handler).serve_forever()
                                  ('/oauth/connections/revoke','POST')]:
                 check(request('scout',path,method,signed)[0] == 503,
                       'Eye keeps '+method+' '+path+' blocked')
+            # Hawk Scope: sign-in pages need a session and keep the cookie, which
+            # Scope verifies itself; everything else is bearer-only and cookie-free.
+            for path in ('/tokens', '/oauth/authorize?client_id=x'):
+                for value in (None, 'invalid', token(aud='wrong'), token(roles=['admin'])):
+                    status, location, _ = request('scope', path, headers={} if value is None else {'Cookie':'AUTHP_ACCESS_TOKEN='+value})
+                    check(status in (302,303,307,401,403) and (status >= 400 or location.startswith('https://apps.suite.test/')),
+                          'Scope gates '+path)
+                status, _, body = request('scope', path, headers={**forged, 'Cookie':'AUTHP_ACCESS_TOKEN='+valid, 'Authorization':'Bearer caller'})
+                received = {k.lower(): v for k,v in json.loads(body).items()}
+                check(status == 200 and 'AUTHP_ACCESS_TOKEN='+valid in received.get('cookie',''), 'Scope forwards signed session to '+path)
+                check('authorization' not in received and received.get('x-token-subject') != 'forged', 'Scope strips caller credentials on '+path)
+            for path, method in [('/health','GET'), ('/v1/catalog/robots','GET'), ('/v1/originals/'+'a'*64,'PUT'),
+                                 ('/mcp','POST'), ('/oauth/token','POST'), ('/oauth/register','POST'),
+                                 ('/.well-known/oauth-protected-resource/mcp','GET'), ('/.well-known/oauth-authorization-server','GET')]:
+                status, _, body = request('scope', path, method, {**forged, 'Cookie':'AUTHP_ACCESS_TOKEN='+valid, 'Authorization':'Bearer tok'})
+                received = {k.lower(): v for k,v in json.loads(body).items()}
+                check(status == 200 and received.get('authorization') == 'Bearer tok' and 'cookie' not in received
+                      and not any(k.lower() in received for k in forged), 'Scope passes bearer-only '+method+' '+path)
+            for path in ('/', '/admin', '/.well-known/other', '/tokens/extra'):
+                check(request('scope', path, headers={'Cookie':'AUTHP_ACCESS_TOKEN='+valid})[0] == 404, 'Scope hides '+path)
             check(b'Test environment' not in request('apps','/auth/login')[2],'production login branding')
             print(f'{count} routing checks passed; no real app sessions or browser iframe behavior tested.')
         finally:

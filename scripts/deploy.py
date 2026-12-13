@@ -17,6 +17,13 @@ from auth_config import prepare as prepare_auth
 from backup_auth import backup_tag
 
 
+def scope_upstream(values):
+    """Hawk Scope's server over WireGuard, or None when this suite doesn't route
+    scope.<domain>. Hawk Scope installs its own releases (docs/hawk-scope.md)."""
+    address = values.get('HAWK_SCOPE_ADDRESS')
+    return f'{address}:8750' if address else None
+
+
 @contextmanager
 def registry_credentials(auth):
     """Keep the runner token in a private temporary Docker config, never .env."""
@@ -192,7 +199,7 @@ def main(stack, target, request):
     saved = None
     try:
         if authenticated:
-            resolved.update(prepare_auth(target, config_dir / 'auth', values))
+            resolved.update(prepare_auth(target, config_dir / 'auth', values, scope_upstream(values)))
             resolved['HAWK_AUTH_IMAGE'] = auth_image(release)
             compose += ['-f', str(target / 'config/authentication/compose.yaml')]
         envfile.write_text(env_text(resolved))
@@ -251,7 +258,8 @@ def main(stack, target, request):
         check_containers(compose, release, authenticated)
         run([str(target / 'scripts/verify-https.sh')], env=dict(os.environ, DOMAIN=values['DOMAIN']))
         if authenticated:
-            run([sys.executable, str(target / 'scripts/verify-authentication.py'), values['DOMAIN']])
+            run([sys.executable, str(target / 'scripts/verify-authentication.py'), values['DOMAIN'],
+                 *(['--scope'] if scope_upstream(values) else [])])
         record = dict(suite_sha=sha, release=release, env=str(envfile), directory=str(target), backup=saved, id=release_id)
         (config_dir / 'record.json').write_text(json.dumps(record, indent=2) + '\n')
         if active:
