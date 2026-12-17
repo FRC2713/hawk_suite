@@ -12,16 +12,25 @@ import sys
 import tarfile
 import tempfile
 from datetime import datetime, timezone
-from release import APPS, STATEFUL_APPS, image, sidecar_image, validate, auth_image
-from auth_config import prepare as prepare_auth
+from release import APPS, SCOPE_LINK, SCOPE_LINK_IMAGE, STATEFUL_APPS, image, sidecar_image, validate, auth_image
+from auth_config import prepare as prepare_auth, prepare_link
 from backup_auth import backup_tag
 
+WIREGUARD_KEY = re.compile(r'[A-Za-z0-9+/]{42}[AEIMQUYcgkosw048]=\Z')
 
-def scope_upstream(values):
-    """Hawk Scope's server over WireGuard, or None when this suite doesn't route
-    scope.<domain>. Hawk Scope installs its own releases (docs/hawk-scope.md)."""
-    address = values.get('HAWK_SCOPE_ADDRESS')
-    return f'{address}:8750' if address else None
+
+def scope_link(values, release):
+    """Whether this suite runs the WireGuard link to Hawk Scope's server and routes
+    scope.<domain> through it. Hawk Scope installs its own releases; its
+    hawk-scope-link command prints both values (docs/hawk-scope.md)."""
+    if not values.get('HAWK_SCOPE_WG_PEER'):
+        return False
+    for name in ('HAWK_SCOPE_WG_PEER', 'HAWK_SCOPE_WG_PRIVATE_KEY'):
+        if not WIREGUARD_KEY.fullmatch(values.get(name, '')):
+            raise ValueError(f'{name} must be a WireGuard key, as hawk-scope-link prints it')
+    if 'authentication' not in release:
+        raise ValueError('HAWK_SCOPE_WG_PEER needs authentication in the release')
+    return True
 
 
 @contextmanager
@@ -82,13 +91,13 @@ def old_token(path):
     return ''
 
 
-def check_containers(compose, release, authenticated):
+def check_containers(compose, release, authenticated, link=False):
     raw = output(compose + ['ps', '--all', '--format', 'json'])
     # Compose versions emit either a JSON array or one JSON object per line.
     rows = json.loads(raw) if raw.startswith('[') else [json.loads(line) for line in raw.splitlines() if line]
     actual = {row['Service']: row for row in rows}
     sidecars = release.get('sidecars', {})
-    if set(actual) != {'caddy', *APPS, *sidecars}:
+    if set(actual) != {'caddy', *APPS, *sidecars, *([SCOPE_LINK] if link else [])}:
         raise ValueError('missing or unexpected containers')
     for app, row in actual.items():
         if row['State'] != 'running' or (app != 'caddy' and row.get('Health') != 'healthy'):
@@ -96,6 +105,8 @@ def check_containers(compose, release, authenticated):
         if app in APPS or app in sidecars or authenticated:
             if app == 'caddy':
                 ref = auth_image(release)
+            elif app == SCOPE_LINK:
+                ref = SCOPE_LINK_IMAGE
             elif app in sidecars:
                 ref = sidecar_image(app, sidecars[app])
             else:
@@ -183,6 +194,7 @@ def main(stack, target, request):
         raise ValueError('cannot remove authentication from an authenticated release')
     if any(name.endswith(('_IMAGE', '_TAG', '_DIR')) for name in values):
         raise ValueError('image overrides belong in the release file')
+    link = scope_link(values, release)
     sha = request['suite_sha']
     release_id = datetime.now(timezone.utc).strftime('%Y%m%dT%H%M%S') + '-' + sha[:12]
     config_dir = state / 'config' / release_id
@@ -199,9 +211,16 @@ def main(stack, target, request):
     saved = None
     try:
         if authenticated:
-            resolved.update(prepare_auth(target, config_dir / 'auth', values, scope_upstream(values)))
+            resolved.update(prepare_auth(target, config_dir / 'auth', values, scope=link))
             resolved['HAWK_AUTH_IMAGE'] = auth_image(release)
             compose += ['-f', str(target / 'config/authentication/compose.yaml')]
+            if link:
+                # The private key lives only in the link's wg0.conf.
+                private = resolved.pop('HAWK_SCOPE_WG_PRIVATE_KEY')
+                resolved['HAWK_SCOPE_LINK_CONFIG_DIR'] = prepare_link(config_dir / 'scope-link', private,
+                                                                      values['HAWK_SCOPE_WG_PEER'])
+                resolved['HAWK_SCOPE_LINK_IMAGE'] = SCOPE_LINK_IMAGE
+                compose += ['-f', str(target / 'config/authentication/scope-link.yaml')]
         envfile.write_text(env_text(resolved))
         os.chmod(envfile, 0o600)
         config = json.loads(output(compose + ['config', '--format', 'json']))
@@ -255,11 +274,11 @@ def main(stack, target, request):
             run(reload_cmd, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
         else:
             run(reload_cmd)
-        check_containers(compose, release, authenticated)
+        check_containers(compose, release, authenticated, link)
         run([str(target / 'scripts/verify-https.sh')], env=dict(os.environ, DOMAIN=values['DOMAIN']))
         if authenticated:
             run([sys.executable, str(target / 'scripts/verify-authentication.py'), values['DOMAIN'],
-                 *(['--scope'] if scope_upstream(values) else [])])
+                 *(['--scope'] if link else [])])
         record = dict(suite_sha=sha, release=release, env=str(envfile), directory=str(target), backup=saved, id=release_id)
         (config_dir / 'record.json').write_text(json.dumps(record, indent=2) + '\n')
         if active:

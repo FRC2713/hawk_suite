@@ -11,17 +11,21 @@ from unittest.mock import patch
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'scripts'))
 import auth_config
 import deploy
-from release import APPS
+from release import APPS, SCOPE_LINK_IMAGE
 
 ROOT = Path(__file__).resolve().parents[1]
+PEER = 'x' * 42 + 'A='
+PRIVATE = 'y' * 42 + 'w='
 
 
-def release():
-    return {
+def release(authenticated=True):
+    data = {
         'schema': 1,
         'apps': {app: dict(revision='1' * 40, digest='sha256:' + 'a' * 64, contract=1) for app in APPS},
-        'authentication': dict(digest='sha256:' + 'a' * 64, revision='b' * 40),
     }
+    if authenticated:
+        data['authentication'] = dict(digest='sha256:' + 'a' * 64, revision='b' * 40)
+    return data
 
 
 class ScopeGatewayTests(unittest.TestCase):
@@ -35,34 +39,25 @@ class ScopeGatewayTests(unittest.TestCase):
                           HAWK_AUTH_SLACK_TEAM_ID='TAPPROVED', HAWK_AUTH_SLACK_CLIENT_SECRET='a' * 32,
                           HAWK_AUTH_SIGNING_KEY_BASE64=base64.b64encode(key).decode())
 
-    def render(self, upstream):
+    def render(self, scope):
         with tempfile.TemporaryDirectory() as temp:
             directory = Path(temp) / 'auth'
-            auth_config.prepare(ROOT, directory, self.values, upstream)
+            auth_config.prepare(ROOT, directory, self.values, scope=scope)
             return (directory / 'Caddyfile').read_text(), (directory / 'Caddyfile.maintenance').read_text()
 
-    def test_scope_site_is_rendered_only_with_an_upstream(self):
-        config, maintenance = self.render(None)
+    def test_scope_site_is_rendered_only_with_the_link(self):
+        config, maintenance = self.render(False)
         for text in (config, maintenance):
             self.assertNotIn('scope.', text)
-            self.assertNotIn('__SCOPE', text)
+            self.assertNotIn('hawk-scope-link', text)
         self.assertIn('learn.ci.example.org {', config)
-        config, maintenance = self.render('10.88.0.2:8750')
+        config, maintenance = self.render(True)
         self.assertIn('scope.ci.example.org {', config)
         self.assertIn('trust login redirect uri domain exact scope.ci.example.org path prefix /', config)
-        self.assertEqual(config.count('reverse_proxy 10.88.0.2:8750'), 2)
+        self.assertEqual(config.count('reverse_proxy hawk-scope-link:8750'), 2)
         self.assertIn('@scopeSignIn path /tokens /oauth/authorize', config)
         self.assertIn('scope.ci.example.org {', maintenance)
-        self.assertNotIn('__SCOPE_UPSTREAM__', config)
         self.assertNotIn('__DOMAIN__', config)
-
-    def test_bad_upstream_fails_before_files_exist(self):
-        for upstream in ('10.88.0.2', 'hawk-scope:8750', '10.88.0.2:8750 {', '10.88.0.2; rm:8750', ''):
-            with self.subTest(upstream=upstream), tempfile.TemporaryDirectory() as temp:
-                directory = Path(temp) / 'auth'
-                with self.assertRaises(ValueError):
-                    auth_config.prepare(ROOT, directory, self.values, upstream)
-                self.assertFalse(directory.exists())
 
 
 class ScopeDeployTests(unittest.TestCase):
@@ -73,13 +68,13 @@ class ScopeDeployTests(unittest.TestCase):
             outputs += [data['apps'][app]['revision'], json.dumps(dict(name=app, schema=1, required_env=[], optional_env=[]))]
         return outputs + ['b' * 40]
 
-    def deploy(self, **env):
+    def deploy(self, data=None, **env):
         temp = tempfile.TemporaryDirectory()
         self.addCleanup(temp.cleanup)
         stack = Path(temp.name)
         target = stack / 'target'
         (target / 'releases').mkdir(parents=True)
-        (target / 'releases/production.json').write_text(json.dumps(release()))
+        (target / 'releases/production.json').write_text(json.dumps(data or release()))
         (stack / '.deploy').mkdir()
         request = dict(suite_sha='1' * 40, env=dict(
             DOMAIN='example.org', TOKEN_ENCRYPTION_KEY='key', HAWK_BOT_TOKEN_ENCRYPTION_KEY='bot',
@@ -90,22 +85,75 @@ class ScopeDeployTests(unittest.TestCase):
                 patch.object(deploy, 'prepare_auth', return_value={}) as prepare_auth, \
                 patch.object(deploy.subprocess, 'run', return_value=subprocess.CompletedProcess([], 0)), \
                 patch.object(deploy, 'backup', return_value=None), \
-                patch.object(deploy, 'check_containers'):
+                patch.object(deploy, 'check_containers') as check:
             deploy.main(stack, target, request)
+        pull = next(args for args in runs if 'pull' in args)
         verify = next(args for args in runs if 'verify-authentication.py' in str(args))
-        return prepare_auth.call_args.args[3], verify
+        config = next((stack / '.deploy/config').iterdir())
+        wireguard = config / 'scope-link/wg0.conf'
+        return dict(scope=prepare_auth.call_args.kwargs['scope'], pull=pull, verify=verify,
+                    link=check.call_args.args[3], env=(config / 'stack.env').read_text(),
+                    wireguard=wireguard.read_text() if wireguard.exists() else None)
 
-    def test_address_routes_and_checks_scope(self):
-        upstream, verify = self.deploy(HAWK_SCOPE_ADDRESS='10.88.0.2')
-        self.assertEqual(upstream, '10.88.0.2:8750')
-        self.assertEqual(verify[-1], '--scope')
+    def test_peer_deploys_the_link_and_routes_scope(self):
+        result = self.deploy(HAWK_SCOPE_WG_PEER=PEER, HAWK_SCOPE_WG_PRIVATE_KEY=PRIVATE)
+        self.assertTrue(result['scope'])
+        self.assertTrue(result['link'])
+        self.assertTrue(any(Path(arg).as_posix().endswith('config/authentication/scope-link.yaml') for arg in result['pull']))
+        self.assertEqual(result['verify'][-1], '--scope')
+        self.assertIn(f'HAWK_SCOPE_LINK_IMAGE="{SCOPE_LINK_IMAGE}"', result['env'])
+        self.assertIn('HAWK_SCOPE_LINK_CONFIG_DIR=', result['env'])
+        # The private key reaches only the link's config.
+        self.assertNotIn(PRIVATE, result['env'])
+        self.assertIn('PrivateKey = ' + PRIVATE + '\n', result['wireguard'])
+        self.assertIn('[Peer]\nPublicKey = ' + PEER + '\nAllowedIPs = 10.88.0.2/32\n', result['wireguard'])
+        self.assertIn('--to-destination 10.88.0.2:8750\n', result['wireguard'])
 
-    def test_no_address_leaves_scope_out(self):
-        for env in ({}, {'HAWK_SCOPE_ADDRESS': ''}):
+    def test_no_peer_leaves_the_link_and_scope_out(self):
+        for env in ({}, {'HAWK_SCOPE_WG_PEER': ''}):
             with self.subTest(env=env):
-                upstream, verify = self.deploy(**env)
-                self.assertIsNone(upstream)
-                self.assertNotIn('--scope', verify)
+                result = self.deploy(**env)
+                self.assertFalse(result['scope'])
+                self.assertFalse(result['link'])
+                self.assertFalse(any('scope-link' in str(arg) for arg in result['pull']))
+                self.assertNotIn('--scope', result['verify'])
+                self.assertNotIn('HAWK_SCOPE_LINK_IMAGE', result['env'])
+                self.assertIsNone(result['wireguard'])
+
+    def test_bad_keys_or_no_authentication_fail_before_staging(self):
+        cases = [
+            (release(), dict(HAWK_SCOPE_WG_PEER=PEER)),
+            (release(), dict(HAWK_SCOPE_WG_PEER=PEER, HAWK_SCOPE_WG_PRIVATE_KEY='y' * 42 + 'B=')),
+            (release(), dict(HAWK_SCOPE_WG_PEER='10.88.0.2', HAWK_SCOPE_WG_PRIVATE_KEY=PRIVATE)),
+            (release(authenticated=False), dict(HAWK_SCOPE_WG_PEER=PEER, HAWK_SCOPE_WG_PRIVATE_KEY=PRIVATE)),
+        ]
+        for data, env in cases:
+            with self.subTest(env=env), tempfile.TemporaryDirectory() as temp:
+                stack = Path(temp)
+                (stack / 'target/releases').mkdir(parents=True)
+                (stack / 'target/releases/production.json').write_text(json.dumps(data))
+                (stack / '.deploy').mkdir()
+                request = dict(suite_sha='1' * 40, env=dict(
+                    DOMAIN='example.org', TOKEN_ENCRYPTION_KEY='key', HAWK_BOT_TOKEN_ENCRYPTION_KEY='bot',
+                    HAWK_BOT_GOOGLE_SERVICE_ACCOUNT_KEY_BASE64='google', BACKUP_ENCRYPTION_KEY='b' * 44, **env))
+                with patch.object(deploy, 'run') as run, self.assertRaises(ValueError):
+                    deploy.main(stack, stack / 'target', request)
+                run.assert_not_called()
+                self.assertFalse((stack / '.deploy/config').exists())
+
+    def test_containers_include_the_link_only_when_deployed(self):
+        data = release()
+        rows = [{'Service': svc, 'State': 'running', 'Health': 'healthy', 'ID': svc} for svc in ['caddy', *APPS]]
+        link = rows + [{'Service': 'hawk-scope-link', 'State': 'running', 'Health': 'healthy', 'ID': 'link'}]
+        with patch.object(deploy, 'output', side_effect=[json.dumps(rows)] + ['same'] * 2 * (len(APPS) + 1)):
+            deploy.check_containers(['compose'], data, authenticated=True)
+        with patch.object(deploy, 'output', side_effect=[json.dumps(link)] + ['same'] * 2 * (len(APPS) + 2)) as output:
+            deploy.check_containers(['compose'], data, authenticated=True, link=True)
+        self.assertIn(['docker', 'image', 'inspect', '--format', '{{.Id}}', SCOPE_LINK_IMAGE],
+                      [call.args[0] for call in output.call_args_list])
+        with patch.object(deploy, 'output', return_value=json.dumps(rows)), \
+                self.assertRaisesRegex(ValueError, 'missing or unexpected containers'):
+            deploy.check_containers(['compose'], data, authenticated=True, link=True)
 
 
 if __name__ == '__main__':

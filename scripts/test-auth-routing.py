@@ -43,7 +43,7 @@ def main():
         config = (ROOT/'config/authentication/Caddyfile.template').read_text()
         for a, b in {'__DOMAIN__':'suite.test', '__CLIENT_ID__':'123.456',
                      '__CLIENT_SECRET__':'a'*32, '__TEAM_ID__':'TAPPROVED',
-                     '__SCOPE_UPSTREAM__':'hawk-scope:3000'}.items():
+                     'hawk-scope-link:8750':'hawk-scope:3000'}.items():
             config = config.replace(a, b)
         config = config.replace('admin localhost:2019', 'admin localhost:2019\n auto_https off')
         config = config.replace('metadata_url https://slack.com/.well-known/openid-configuration',

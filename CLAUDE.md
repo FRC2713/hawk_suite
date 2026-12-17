@@ -6,7 +6,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 hawk_suite is the **orchestration layer** that packages four FRC 2713 (Red Hawk
 Robotics) apps for self-hosting on a single Linode. It contains **no
-application code** — only a Docker Compose stack, reverse-proxy config, env
+application code** â€” only a Docker Compose stack, reverse-proxy config, env
 templates, cloud-init user-data, and shell tooling.
 
 The apps live in their own repos and publish container images to GHCR:
@@ -20,16 +20,17 @@ The apps live in their own repos and publish container images to GHCR:
 | hawk-learn | `FRC2713/software_training` | `ghcr.io/frc2713/hawk-learn` | Interactive Java software training curriculum |
 
 Hawk Scope (`FRC2713/hawk-scope`, robot-log library and queries) is the one
-exception to "single Linode": it runs in a container at home, reached over
-WireGuard, and installs its own releases there. The suite only routes
-`scope.<domain>` to it. Read `docs/hawk-scope.md` before changing its routes.
+exception to "single Linode": it runs in a container at home and installs its
+own releases there. The suite runs the Linode's end of the WireGuard link to it
+(the `hawk-scope-link` service, a pinned WireGuard image) and routes `scope.<domain>`
+through that. Read `docs/hawk-scope.md` before changing either.
 
 Implication: bugs in an app's *behavior* belong in that app's repo, not here.
 This repo owns routing, wiring, env plumbing, and the deploy/update experience.
 
 Scope is deliberately these four apps. Read `docs/hawk-eye.md` before changing
 Hawk Eye releases or public routes. Its construction page and docs are public;
-Slack-signed-in members can view scouting and edit the pick list, and on authenticated releases can connect MCP clients to `/mcp` through OAuth to read and add reports (`docs/hawk-eye-mcp-oauth.md`); REST stays blocked. QRScout and rhr-mfg were removed — see
+Slack-signed-in members can view scouting and edit the pick list, and on authenticated releases can connect MCP clients to `/mcp` through OAuth to read and add reports (`docs/hawk-eye-mcp-oauth.md`); REST stays blocked. QRScout and rhr-mfg were removed â€” see
 PLAN.md's non-goals before adding anything back.
 
 hawk-mod and hawk-bot are **two separate Slack apps** in one workspace, with
@@ -60,26 +61,26 @@ on a branch, then PR and merge, then run the Deploy workflow
 
 One Docker host runs everything (`docker-compose.yml`):
 
-- **caddy** (`caddy:2-alpine`) — the only container with published ports
+- **caddy** (`caddy:2-alpine`) â€” the only container with published ports
   (80/443). Serves the static portal at `apps.` and reverse-proxies by
   subdomain. Automatic Let's Encrypt certificates.
-- **hawk-shop** — Node/TanStack Start server on 3000. SQLite + uploaded images
+- **hawk-shop** â€” Node/TanStack Start server on 3000. SQLite + uploaded images
   under `/data` (volume `hawk_shop_data`). Signed in through the Suite gateway's
   identity headers, like Hawk Eye; an optional Onshape API key
   (`ONSHAPE_ACCESS_KEY`/`ONSHAPE_SECRET_KEY`) enables CAD features. Health at
   `/api/health`.
-- **hawk-mod** — Node server on 3000. SQLite under `/data` (volume
+- **hawk-mod** â€” Node server on 3000. SQLite under `/data` (volume
   `hawk_mod_data`). Slack events + OAuth **inbound from Slack's servers**.
   Health at `/health`.
-- **hawk-bot** — Node server on 3000. SQLite under `/data` (volume
+- **hawk-bot** â€” Node server on 3000. SQLite under `/data` (volume
   `hawk_bot_data`). Slash commands + events + OAuth **inbound from Slack's
   servers**. Health at `/health`. Holds a workspace bot token and no user
   tokens at all, which is what keeps it uncontroversial next to hawk-mod.
 
-Routing lives in `Caddyfile`: `apps.` → portal, `shop.` → hawk-shop:3000, `mod.` →
-hawk-mod:3000, `bot.` → hawk-bot:3000, `scout.` → hawk-eye:3000, `learn.` → hawk-learn:3000. `$DOMAIN` is interpolated at container
+Routing lives in `Caddyfile`: `apps.` â†’ portal, `shop.` â†’ hawk-shop:3000, `mod.` â†’
+hawk-mod:3000, `bot.` â†’ hawk-bot:3000, `scout.` â†’ hawk-eye:3000, `learn.` â†’ hawk-learn:3000. `$DOMAIN` is interpolated at container
 start. Editing the Caddyfile also means bumping `CADDY_CONFIG_REV` in
-`docker-compose.yml` — the comment there says why.
+`docker-compose.yml` â€” the comment there says why.
 
 No app has a separate database server. All four apply their own migrations on
 boot, which is why `update.sh` is a single step.
@@ -104,11 +105,11 @@ and exposes `/health`. Its release contract is `.hawk/app.json` in its app repo.
 
 ## Invariants
 
-1. All config via environment variables or mounted files — **never bake
+1. All config via environment variables or mounted files â€” **never bake
    team-specific config into images**.
 2. Containers are stateless; state lives in a named volume.
 3. Every app exposes a health endpoint and its image declares a `HEALTHCHECK`.
-4. `depends_on` stays start-order only, never `condition: service_healthy` —
+4. `depends_on` stays start-order only, never `condition: service_healthy` â€”
    one app missing a credential must not keep Caddy and the other app down.
 
 ## Deployment and the trust boundary
@@ -142,7 +143,7 @@ the control. Apps retain separate credentials and persistent data.
 `hawk_mod_data` holds parental-consent records and, at `LOG_MODE=full`, the
 message text of students' DMs. `TOKEN_ENCRYPTION_KEY` in `.env` encrypts adults'
 Slack tokens at rest and is **not recoverable**. Treat both accordingly:
-`.env` is mode 600, backups use SQLite's backup API (not `cp` — WAL), and the
+`.env` is mode 600, backups use SQLite's backup API (not `cp` â€” WAL), and the
 data-handling section of `docs/deploy-linode.md` is not boilerplate.
 
 ## Conventions
