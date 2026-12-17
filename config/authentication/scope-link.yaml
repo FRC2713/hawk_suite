@@ -1,0 +1,41 @@
+# Added after the authentication overlay only while HAWK_SCOPE_WG_PEER is set:
+# the WireGuard link to Hawk Scope's server at home (docs/hawk-scope.md). Caddy
+# reaches the server at hawk-scope-link:8750 on a network shared with nothing else.
+services:
+  caddy:
+    networks: [scope]
+  hawk-scope-link:
+    # Pinned in scripts/release.py. It runs wg-quick on /etc/wireguard/wg0.conf,
+    # which deploy.py writes from the two GitHub values (scripts/auth_config.py).
+    image: ${HAWK_SCOPE_LINK_IMAGE:?Pinned in scripts/release.py}
+    restart: unless-stopped
+    networks: [scope]
+    # The server at home dials in, so its address is never needed here.
+    ports:
+      - "51820:51820/udp"
+    volumes:
+      - ${HAWK_SCOPE_LINK_CONFIG_DIR:?Written by deploy.py}:/etc/wireguard:ro
+    # OpenRC keeps its state in /run.
+    tmpfs:
+      - /run
+    sysctls:
+      net.ipv4.ip_forward: "1"
+    # OpenRC keeps running when wg-quick fails, so health is the tunnel itself.
+    healthcheck:
+      test: ["CMD-SHELL", "wg show wg0 peers | grep -q ."]
+      interval: 30s
+      timeout: 5s
+      start_period: 10s
+      start_interval: 2s
+    read_only: true
+    cap_drop:
+      - ALL
+    cap_add:
+      - NET_ADMIN
+    security_opt:
+      - no-new-privileges:true
+    pids_limit: 32
+    mem_limit: 64m
+
+networks:
+  scope: {}

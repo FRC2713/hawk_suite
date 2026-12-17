@@ -29,6 +29,9 @@
 			trust login redirect uri domain exact mod.__DOMAIN__ path prefix /
 			trust login redirect uri domain exact bot.__DOMAIN__ path prefix /
 			trust login redirect uri domain exact learn.__DOMAIN__ path prefix /
+			# hawk-scope begin
+			trust login redirect uri domain exact scope.__DOMAIN__ path prefix /
+			# hawk-scope end
 			crypto default token lifetime 604800
 			crypto key suite-production sign from file /etc/hawk-auth/private.pem
 			crypto key suite-production verify from file /etc/hawk-auth/public.pem
@@ -442,3 +445,41 @@ learn.__DOMAIN__ {
         }
     }
 }
+# hawk-scope begin
+# Hawk Scope runs on its own machine, reached through the hawk-scope-link
+# container's WireGuard tunnel (docs/hawk-scope.md).
+# It verifies the signed AUTHP_ACCESS_TOKEN session itself on its sign-in pages,
+# and bearer tokens on everything else. Rendered only while the link is deployed.
+(scope-signin-proxy) {
+    reverse_proxy hawk-scope-link:8750 {
+        header_up -Authorization
+        header_up -X-Hawk-Identity
+    }
+}
+(scope-api-proxy) {
+    reverse_proxy hawk-scope-link:8750 {
+        header_up -Cookie
+        header_up -X-Hawk-Identity
+    }
+}
+scope.__DOMAIN__ {
+    route {
+        import clear-suite-identity
+        # The token page and MCP clients' sign-in need a suite session.
+        @scopeSignIn path /tokens /oauth/authorize
+        route @scopeSignIn {
+            authorize with suite
+            import scope-signin-proxy
+        }
+        # Bearer-token API, MCP and OAuth endpoints. No cookie can authorize them.
+        @scopeApi path /health /v1/* /mcp /oauth/token /oauth/register /.well-known/oauth-protected-resource /.well-known/oauth-protected-resource/mcp /.well-known/oauth-authorization-server
+        route @scopeApi {
+            import scope-api-proxy
+        }
+        respond "Page not found." 404
+    }
+    handle_errors {
+        respond "Hawk Scope is temporarily unavailable." 503
+    }
+}
+# hawk-scope end
