@@ -376,10 +376,14 @@ HTTPServer(('0.0.0.0',3000), Handler).serve_forever()
                     status, location, _ = request('scope', path, headers={} if value is None else {'Cookie':'AUTHP_ACCESS_TOKEN='+value})
                     check(status in (302,303,307,401,403) and (status >= 400 or location.startswith('https://apps.suite.test/')),
                           'Scope gates '+path)
-                status, _, body = request('scope', path, headers={**forged, 'Cookie':'AUTHP_ACCESS_TOKEN='+valid, 'Authorization':'Bearer caller'})
+                status, _, body = request('scope', path, headers={**forged, 'Cookie':'AUTHP_ACCESS_TOKEN='+valid})
+                check(status == 200, 'Scope admits a signed session to '+path)
                 received = {k.lower(): v for k,v in json.loads(body).items()}
-                check(status == 200 and 'AUTHP_ACCESS_TOKEN='+valid in received.get('cookie',''), 'Scope forwards signed session to '+path)
-                check('authorization' not in received and received.get('x-token-subject') != 'forged', 'Scope strips caller credentials on '+path)
+                check('AUTHP_ACCESS_TOKEN='+valid in received.get('cookie',''), 'Scope forwards signed session to '+path)
+                check(received.get('x-token-subject') != 'forged', 'Scope strips forged identity on '+path)
+                # A bearer token is never a suite session, even beside a valid cookie.
+                check(request('scope', path, headers={'Cookie':'AUTHP_ACCESS_TOKEN='+valid, 'Authorization':'Bearer caller'})[0]
+                      in (302,303,307,401,403), 'Scope refuses a bearer token as a session on '+path)
             for path, method in [('/health','GET'), ('/v1/catalog/robots','GET'), ('/v1/originals/'+'a'*64,'PUT'),
                                  ('/mcp','POST'), ('/oauth/token','POST'), ('/oauth/register','POST'),
                                  ('/.well-known/oauth-protected-resource/mcp','GET'), ('/.well-known/oauth-authorization-server','GET')]:
