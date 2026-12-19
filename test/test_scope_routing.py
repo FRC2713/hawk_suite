@@ -59,7 +59,7 @@ class ScopeGatewayTests(unittest.TestCase):
         browser = config.split('@scopeBrowser {', 1)[1].split('}', 1)[0]
         self.assertIn('method POST', browser)
         self.assertIn('not header Authorization *', browser)
-        shared = '/logs /catalog /metadata /query /build-query /push'.split()
+        shared = '/logs /catalog /metadata /reprocess /query /build-query /push'.split()
         self.assertEqual(browser.split('path ', 1)[1].splitlines()[0].split(), shared)
         api = config.split('@scopeApi path ', 1)[1].splitlines()[0].split()
         self.assertEqual(set(api), set(shared + [

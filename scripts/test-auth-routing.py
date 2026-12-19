@@ -384,7 +384,7 @@ HTTPServer(('0.0.0.0',3000), Handler).serve_forever()
                 # A bearer token is never a suite session, even beside a valid cookie.
                 check(request('scope', path, headers={'Cookie':'AUTHP_ACCESS_TOKEN='+valid, 'Authorization':'Bearer caller'})[0]
                       in (302,303,307,401,403), 'Scope refuses a bearer token as a session on '+path)
-            shared = ('/logs?filename=test.hoot', '/catalog', '/metadata', '/query', '/build-query', '/push')
+            shared = ('/logs?filename=test.hoot', '/catalog', '/metadata', '/reprocess', '/query', '/build-query', '/push')
             for path in shared:
                 origin = 'https://scope.suite.test'
                 status, _, body = request('scope', path, 'POST', {**forged, **signed, 'Origin':origin})

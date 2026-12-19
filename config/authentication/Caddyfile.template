@@ -472,7 +472,7 @@ scope.__DOMAIN__ {
         }
         @scopeBrowser {
             method POST
-            path /logs /catalog /metadata /query /build-query /push
+            path /logs /catalog /metadata /reprocess /query /build-query /push
             header Cookie *
             not header Authorization *
         }
@@ -481,7 +481,7 @@ scope.__DOMAIN__ {
             import scope-signin-proxy
         }
         # Never allow an invalid token to fall back to a browser session.
-        @scopeApi path /health /logs /catalog /metadata /query /build-query /push /align /manifest /receive /mcp /oauth/token /oauth/register /.well-known/oauth-protected-resource /.well-known/oauth-protected-resource/mcp /.well-known/oauth-authorization-server
+        @scopeApi path /health /logs /catalog /metadata /reprocess /query /build-query /push /align /manifest /receive /mcp /oauth/token /oauth/register /.well-known/oauth-protected-resource /.well-known/oauth-protected-resource/mcp /.well-known/oauth-authorization-server
         route @scopeApi {
             import scope-api-proxy
         }

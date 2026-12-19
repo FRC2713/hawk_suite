@@ -16,7 +16,7 @@ Caddy â”€â–¶ hawk-scope-link:8750 â”€â–¶ WireGuard 10.88.0.1 �
 | Paths | Access |
 | --- | --- |
 | `/`, `/console.css`, `/console.js`, `/logs.js`, `/preview.mjs`, `/tokens`, `/oauth/authorize` | Suite membership required. Scope receives the signed session cookie. |
-| `/logs`, `/catalog`, `/metadata`, `/query`, `/build-query`, `/push` | Browser POSTs with a cookie and no Authorization header require Suite membership. Scope checks the signed session and Origin. Explicit Authorization always takes the token path and strips cookies. |
+| `/logs`, `/catalog`, `/metadata`, `/reprocess`, `/query`, `/build-query`, `/push` | Browser POSTs with a cookie and no Authorization header require Suite membership. Scope checks the signed session and Origin. Explicit Authorization always takes the token path and strips cookies. |
 | `/manifest`, `/receive`, `/align`, `/mcp` | Scope checks bearer credentials. Caddy removes cookies. |
 | `/health`, `/oauth/token`, `/oauth/register`, `/.well-known/oauth-protected-resource`, `/.well-known/oauth-protected-resource/mcp`, `/.well-known/oauth-authorization-server` | No Suite session. Caddy removes cookies. |
 | Everything else, including `/v1/*` | 404 |
