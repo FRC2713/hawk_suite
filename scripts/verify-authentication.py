@@ -6,10 +6,9 @@ from urllib.parse import urlsplit
 
 
 def verify(domain, scope=False):
-    # Hawk Scope's own pages are its token page; the rest of it takes bearer tokens.
     targets = [(app, '/') for app in ('shop', 'mod', 'bot', 'scout', 'learn')]
     if scope:
-        targets.append(('scope', '/tokens'))
+        targets.extend([('scope', '/'), ('scope', '/tokens')])
     for app, path in targets:
         for headers in ({}, {'Cookie': 'AUTHP_ACCESS_TOKEN=invalid',
                              'X-Hawk-Identity': 'admin'}):

@@ -369,9 +369,9 @@ HTTPServer(('0.0.0.0',3000), Handler).serve_forever()
                                  ('/oauth/connections/revoke','POST')]:
                 check(request('scout',path,method,signed)[0] == 503,
                       'Eye keeps '+method+' '+path+' blocked')
-            # Hawk Scope: sign-in pages need a session and keep the cookie, which
-            # Scope verifies itself; everything else is bearer-only and cookie-free.
-            for path in ('/tokens', '/oauth/authorize?client_id=x'):
+            # The console and its sign-in pages always use a Suite session.
+            for path in ('/', '/tokens', '/oauth/authorize?client_id=x', '/console.css',
+                         '/console.js', '/logs.js', '/preview.mjs'):
                 for value in (None, 'invalid', token(aud='wrong'), token(roles=['admin'])):
                     status, location, _ = request('scope', path, headers={} if value is None else {'Cookie':'AUTHP_ACCESS_TOKEN='+value})
                     check(status in (302,303,307,401,403) and (status >= 400 or location.startswith('https://apps.suite.test/')),
@@ -384,14 +384,30 @@ HTTPServer(('0.0.0.0',3000), Handler).serve_forever()
                 # A bearer token is never a suite session, even beside a valid cookie.
                 check(request('scope', path, headers={'Cookie':'AUTHP_ACCESS_TOKEN='+valid, 'Authorization':'Bearer caller'})[0]
                       in (302,303,307,401,403), 'Scope refuses a bearer token as a session on '+path)
-            for path, method in [('/health','GET'), ('/v1/catalog/robots','GET'), ('/v1/originals/'+'a'*64,'PUT'),
-                                 ('/mcp','POST'), ('/oauth/token','POST'), ('/oauth/register','POST'),
-                                 ('/.well-known/oauth-protected-resource/mcp','GET'), ('/.well-known/oauth-authorization-server','GET')]:
+            shared = ('/logs?filename=test.hoot', '/catalog', '/metadata', '/query', '/build-query', '/push')
+            for path in shared:
+                origin = 'https://scope.suite.test'
+                status, _, body = request('scope', path, 'POST', {**forged, **signed, 'Origin':origin})
+                check(status == 200, 'Scope browser POST '+path)
+                received = {k.lower(): v for k,v in json.loads(body).items()}
+                check('AUTHP_ACCESS_TOKEN='+valid in received.get('cookie','') and received.get('origin') == origin
+                      and 'authorization' not in received, 'Scope keeps browser credentials and origin '+path)
+                check(request('scope', path, 'POST', {'Cookie':'AUTHP_ACCESS_TOKEN=invalid'})[0]
+                      in (302,303,307,401,403), 'Scope rejects forged browser session '+path)
+            for path in ('/manifest', '/receive', '/align', '/mcp'):
+                status, _, body = request('scope', path, 'POST', signed)
+                check(status == 200 and 'cookie' not in {k.lower() for k in json.loads(body)},
+                      'Scope strips a cookie on bearer-only '+path)
+            endpoints = [(path,'POST') for path in (*shared, '/align', '/manifest', '/receive', '/mcp',
+                                                     '/oauth/token', '/oauth/register')]
+            endpoints += [(path,'GET') for path in ('/health', '/.well-known/oauth-protected-resource',
+                          '/.well-known/oauth-protected-resource/mcp', '/.well-known/oauth-authorization-server')]
+            for path, method in endpoints:
                 status, _, body = request('scope', path, method, {**forged, 'Cookie':'AUTHP_ACCESS_TOKEN='+valid, 'Authorization':'Bearer tok'})
                 received = {k.lower(): v for k,v in json.loads(body).items()}
                 check(status == 200 and received.get('authorization') == 'Bearer tok' and 'cookie' not in received
                       and not any(k.lower() in received for k in forged), 'Scope passes bearer-only '+method+' '+path)
-            for path in ('/', '/admin', '/.well-known/other', '/tokens/extra'):
+            for path in ('/v1/catalog/robots', '/admin', '/.well-known/other', '/tokens/extra', '/logs/extra'):
                 check(request('scope', path, headers={'Cookie':'AUTHP_ACCESS_TOKEN='+valid})[0] == 404, 'Scope hides '+path)
             check(b'Test environment' not in request('apps','/auth/login')[2],'production login branding')
             print(f'{count} routing checks passed; no real app sessions or browser iframe behavior tested.')

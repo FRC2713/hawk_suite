@@ -55,7 +55,18 @@ class ScopeGatewayTests(unittest.TestCase):
         self.assertIn('scope.ci.example.org {', config)
         self.assertIn('trust login redirect uri domain exact scope.ci.example.org path prefix /', config)
         self.assertEqual(config.count('reverse_proxy hawk-scope-link:8750'), 2)
-        self.assertIn('@scopeSignIn path /tokens /oauth/authorize', config)
+        self.assertIn('@scopeSignIn path /tokens /oauth/authorize / /console.css /console.js /logs.js /preview.mjs', config)
+        browser = config.split('@scopeBrowser {', 1)[1].split('}', 1)[0]
+        self.assertIn('method POST', browser)
+        self.assertIn('not header Authorization *', browser)
+        shared = '/logs /catalog /metadata /query /build-query /push'.split()
+        self.assertEqual(browser.split('path ', 1)[1].splitlines()[0].split(), shared)
+        api = config.split('@scopeApi path ', 1)[1].splitlines()[0].split()
+        self.assertEqual(set(api), set(shared + [
+            '/health', '/align', '/manifest', '/receive', '/mcp', '/oauth/token', '/oauth/register',
+            '/.well-known/oauth-protected-resource', '/.well-known/oauth-protected-resource/mcp',
+            '/.well-known/oauth-authorization-server',
+        ]))
         self.assertIn('scope.ci.example.org {', maintenance)
         self.assertNotIn('__DOMAIN__', config)
 

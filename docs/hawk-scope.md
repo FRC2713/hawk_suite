@@ -15,15 +15,22 @@ Caddy â”€â–¶ hawk-scope-link:8750 â”€â–¶ WireGuard 10.88.0.1 �
 
 | Paths | Access |
 | --- | --- |
-| `/tokens`, `/oauth/authorize` | Suite membership required; the browser's signed `AUTHP_ACCESS_TOKEN` cookie passes through, and Hawk Scope verifies it itself. `Authorization` is stripped. |
-| `/health`, `/v1/*`, `/mcp`, `/oauth/token`, `/oauth/register`, OAuth metadata under `/.well-known/` | No suite session; Hawk Scope checks bearer tokens. `Cookie` is stripped, so a browser session can't authorize them. |
-| Everything else | 404 |
+| `/`, `/console.css`, `/console.js`, `/logs.js`, `/preview.mjs`, `/tokens`, `/oauth/authorize` | Suite membership required. Scope receives the signed session cookie. |
+| `/logs`, `/catalog`, `/metadata`, `/query`, `/build-query`, `/push` | Browser POSTs with a cookie and no Authorization header require Suite membership. Scope checks the signed session and Origin. Explicit Authorization always takes the token path and strips cookies. |
+| `/manifest`, `/receive`, `/align`, `/mcp` | Scope checks bearer credentials. Caddy removes cookies. |
+| `/health`, `/oauth/token`, `/oauth/register`, `/.well-known/oauth-protected-resource`, `/.well-known/oauth-protected-resource/mcp`, `/.well-known/oauth-authorization-server` | No Suite session. Caddy removes cookies. |
+| Everything else, including `/v1/*` | 404 |
+
+Use the native `hawk-log-server` release on the home machine. It listens on
+`10.88.0.2:8750` after WireGuard starts. The laptop listener and optional
+Quack port stay local. A laptop sends logs to the HTTPS origin with a personal
+token through the manifest and receive endpoints.
 
 When the server can't be reached, the site answers 503. The link and the
 `scope.` site are deployed only while the Actions variable `HAWK_SCOPE_WG_PEER`
 is set, so a domain without it asks for no certificate. With it set, Deploy
 also runs `verify-authentication.py --scope`, which checks that anonymous and
-forged requests to `/tokens` are denied. That check goes no further than Caddy,
+forged requests to `/` and `/tokens` are denied. That check goes no further than Caddy,
 so a server that's down at home doesn't fail a deploy.
 
 ## The link
