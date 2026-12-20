@@ -61,6 +61,10 @@ class ScopeGatewayTests(unittest.TestCase):
         self.assertIn('not header Authorization *', browser)
         shared = '/logs /catalog /metadata /reprocess /query /build-query /push'.split()
         self.assertEqual(browser.split('path ', 1)[1].splitlines()[0].split(), shared)
+        quack = config.split('@scopeQuack {', 1)[1].split('}', 1)[0]
+        self.assertEqual(quack.split(), ['method', 'POST', 'path', '/quack'])
+        route = config.split('route @scopeQuack {', 1)[1].split('}', 1)[0]
+        self.assertEqual(route.strip(), 'import scope-api-proxy')
         api = config.split('@scopeApi path ', 1)[1].splitlines()[0].split()
         self.assertEqual(set(api), set(shared + [
             '/health', '/align', '/manifest', '/receive', '/mcp', '/oauth/token', '/oauth/register',

@@ -398,7 +398,13 @@ HTTPServer(('0.0.0.0',3000), Handler).serve_forever()
                 status, _, body = request('scope', path, 'POST', signed)
                 check(status == 200 and 'cookie' not in {k.lower() for k in json.loads(body)},
                       'Scope strips a cookie on bearer-only '+path)
-            endpoints = [(path,'POST') for path in (*shared, '/align', '/manifest', '/receive', '/mcp',
+            for headers in ({}, signed, {'Cookie':'AUTHP_ACCESS_TOKEN=invalid'}):
+                status, _, body = request('scope', '/quack', 'POST', {**forged, **headers})
+                received = {k.lower() for k in json.loads(body)}
+                check(status == 200 and 'cookie' not in received and not any(k.lower() in received for k in forged),
+                      'Scope accepts Quack protocol requests without forwarding a browser identity')
+            check(request('scope', '/quack/extra', 'POST')[0] == 404, 'Scope requires the exact Quack path')
+            endpoints = [(path,'POST') for path in (*shared, '/quack', '/align', '/manifest', '/receive', '/mcp',
                                                      '/oauth/token', '/oauth/register')]
             endpoints += [(path,'GET') for path in ('/health', '/.well-known/oauth-protected-resource',
                           '/.well-known/oauth-protected-resource/mcp', '/.well-known/oauth-authorization-server')]
@@ -407,7 +413,7 @@ HTTPServer(('0.0.0.0',3000), Handler).serve_forever()
                 received = {k.lower(): v for k,v in json.loads(body).items()}
                 check(status == 200 and received.get('authorization') == 'Bearer tok' and 'cookie' not in received
                       and not any(k.lower() in received for k in forged), 'Scope passes bearer-only '+method+' '+path)
-            for path in ('/v1/catalog/robots', '/admin', '/.well-known/other', '/tokens/extra', '/logs/extra'):
+            for path in ('/v1/catalog/robots', '/admin', '/.well-known/other', '/tokens/extra', '/logs/extra', '/quack'):
                 check(request('scope', path, headers={'Cookie':'AUTHP_ACCESS_TOKEN='+valid})[0] == 404, 'Scope hides '+path)
             check(b'Test environment' not in request('apps','/auth/login')[2],'production login branding')
             print(f'{count} routing checks passed; no real app sessions or browser iframe behavior tested.')

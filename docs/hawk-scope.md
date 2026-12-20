@@ -8,7 +8,7 @@ container, the Linode's end of a WireGuard tunnel that the server at home dials
 into. Hawk Scope's `deploy/README.md` covers the container, backups and settings.
 
 ```
-Caddy â”€â–¶ hawk-scope-link:8750 â”€â–¶ WireGuard 10.88.0.1 â—€â”€ dials in â”€ 10.88.0.2 Hawk Scope :8750
+Caddy â”€â–¶ hawk-scope-link:8750 â”€â–¶ WireGuard 10.88.0.1 â—€â”€ dials in â”€ 10.88.0.2 nginx :8750
 ```
 
 ## Routing
@@ -19,12 +19,15 @@ Caddy â”€â–¶ hawk-scope-link:8750 â”€â–¶ WireGuard 10.88.0.1 �
 | `/logs`, `/catalog`, `/metadata`, `/reprocess`, `/query`, `/build-query`, `/push` | Browser POSTs with a cookie and no Authorization header require Suite membership. Scope checks the signed session and Origin. Explicit Authorization always takes the token path and strips cookies. |
 | `/manifest`, `/receive`, `/align`, `/mcp` | Scope checks bearer credentials. Caddy removes cookies. |
 | `/health`, `/oauth/token`, `/oauth/register`, `/.well-known/oauth-protected-resource`, `/.well-known/oauth-protected-resource/mcp`, `/.well-known/oauth-authorization-server` | No Suite session. Caddy removes cookies. |
+| POST /quack | Caddy removes cookies and identity headers. Quack checks the personal token supplied by DuckDB. |
 | Everything else, including `/v1/*` | 404 |
 
-Use the native `hawk-log-server` release on the home machine. It listens on
-`10.88.0.2:8750` after WireGuard starts. The laptop listener and optional
-Quack port stay local. A laptop sends logs to the HTTPS origin with a personal
-token through the manifest and receive endpoints.
+On the Scope host, nginx accepts traffic from the Suite peer at
+`10.88.0.2:8750` and routes only POST `/quack` to loopback port 9494.
+All other allowed paths go to the HTTP server on loopback port 8787.
+DuckDB clients connect to `quack:scope.<domain>:443` over TLS.
+A laptop sends logs to the HTTPS origin with a personal token through the
+manifest and receive endpoints.
 
 When the server can't be reached, the site answers 503. The link and the
 `scope.` site are deployed only while the Actions variable `HAWK_SCOPE_WG_PEER`

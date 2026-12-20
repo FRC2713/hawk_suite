@@ -480,6 +480,14 @@ scope.__DOMAIN__ {
             authorize with suite
             import scope-signin-proxy
         }
+        # DuckDB carries credentials in its protocol, independent of Suite cookies.
+        @scopeQuack {
+            method POST
+            path /quack
+        }
+        route @scopeQuack {
+            import scope-api-proxy
+        }
         # Never allow an invalid token to fall back to a browser session.
         @scopeApi path /health /logs /catalog /metadata /reprocess /query /build-query /push /align /manifest /receive /mcp /oauth/token /oauth/register /.well-known/oauth-protected-resource /.well-known/oauth-protected-resource/mcp /.well-known/oauth-authorization-server
         route @scopeApi {
