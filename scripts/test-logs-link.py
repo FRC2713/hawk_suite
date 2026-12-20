@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
-"""Test the pinned hawk-scope-link image, configured as deploy.py configures it,
-against a stand-in Hawk Scope server at the other end of a real WireGuard tunnel:
+"""Test the pinned hawk-log-server-link image, configured as deploy.py configures it,
+against a stand-in Hawk Log Server at the other end of a real WireGuard tunnel:
 TCP 8750 is forwarded, other ports aren't, and the server can't reach anything on
 the suite's network through the link."""
 import subprocess
@@ -12,11 +12,11 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from auth_config import prepare_link
-from release import SCOPE_LINK_IMAGE as IMAGE
+from release import LOG_LINK_IMAGE as IMAGE
 
 SERVER = 'python:3.13-alpine'
 run_id = uuid.uuid4().hex[:8]
-network, link, home, sibling = (f'scope-link-{name}-{run_id}' for name in ('net', 'link', 'home', 'sibling'))
+network, link, home, sibling = (f'logs-link-{name}-{run_id}' for name in ('net', 'link', 'home', 'sibling'))
 
 
 def docker(*args, check=True, input=None):
@@ -55,10 +55,10 @@ def main():
     link_private, link_public = keys()
     home_private, home_public = keys()
     temp = tempfile.TemporaryDirectory()
-    config = prepare_link(Path(temp.name) / 'scope-link', link_private, home_public)
+    config = prepare_link(Path(temp.name) / 'logs-link', link_private, home_public)
     docker('network', 'create', network)
     try:
-        # Exactly what config/authentication/scope-link.yaml applies.
+        # Exactly what config/authentication/logs-link.yaml applies.
         docker('run', '-d', '--name', link, '--network', network, '--network-alias', 'link',
                '--cap-drop', 'ALL', '--cap-add', 'NET_ADMIN', '--read-only', '--tmpfs', '/run',
                '--security-opt', 'no-new-privileges:true', '--sysctl', 'net.ipv4.ip_forward=1',
@@ -66,7 +66,7 @@ def main():
                '--health-cmd', 'wg show wg0 peers | grep -q .', '--health-interval', '30s',
                '--health-timeout', '5s', '--health-start-period', '10s', '--health-start-interval', '2s',
                IMAGE)
-        # Hawk Scope's end dials out to the link, as hawk-scope-link sets it up.
+        # Hawk Log Server's end dials out to the link, as hawk-log-server-link sets it up.
         docker('run', '-d', '--name', sibling, '--network', network, SERVER,
                'python', '-m', 'http.server', '8080')
         sibling_ip = docker('inspect', '--format', '{{range .NetworkSettings.Networks}}{{.IPAddress}}{{end}}',

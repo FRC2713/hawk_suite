@@ -43,12 +43,12 @@ def main():
         config = (ROOT/'config/authentication/Caddyfile.template').read_text()
         for a, b in {'__DOMAIN__':'suite.test', '__CLIENT_ID__':'123.456',
                      '__CLIENT_SECRET__':'a'*32, '__TEAM_ID__':'TAPPROVED',
-                     'hawk-scope-link:8750':'hawk-scope:3000'}.items():
+                     'hawk-log-server-link:8750':'hawk-log-server:3000'}.items():
             config = config.replace(a, b)
         config = config.replace('admin localhost:2019', 'admin localhost:2019\n auto_https off')
         config = config.replace('metadata_url https://slack.com/.well-known/openid-configuration',
                                 'metadata_url http://provider:8080/.well-known/openid-configuration')
-        for host in ('apps','shop','mod','bot','scout','learn','scope'):
+        for host in ('apps','shop','mod','bot','scout','learn','logs'):
             config = config.replace(host+'.suite.test {', 'http://'+host+'.suite.test:8080 {')
         (directory/'Caddyfile').write_text(config)
         (directory/'Caddyfile.maintenance').write_text((ROOT/'config/authentication/Caddyfile.maintenance').read_text().replace('__DOMAIN__','suite.test'))
@@ -71,7 +71,7 @@ HTTPServer(('0.0.0.0',3000), Handler).serve_forever()
         try:
             for suffix, args in [
                 ('provider', ['--network-alias','provider','hawk-auth-oidc-fixture:local']),
-                ('backend', sum((['--network-alias', app] for app in ('hawk-eye','hawk-shop','hawk-mod','hawk-bot','hawk-learn','hawk-scope')), []) +
+                ('backend', sum((['--network-alias', app] for app in ('hawk-eye','hawk-shop','hawk-mod','hawk-bot','hawk-learn','hawk-log-server')), []) +
                  ['-v',str(directory)+':/fixture:ro','python:3.14-alpine','python','/fixture/backend.py']),
                 ('gateway', ['-p','127.0.0.1::8080','-v',str(directory)+':/etc/hawk-auth:ro',
                  '-v',str(ROOT/'config/authentication/assets')+':/srv/auth-assets:ro',
@@ -373,48 +373,48 @@ HTTPServer(('0.0.0.0',3000), Handler).serve_forever()
             for path in ('/', '/tokens', '/oauth/authorize?client_id=x', '/console.css',
                          '/console.js', '/logs.js', '/preview.mjs'):
                 for value in (None, 'invalid', token(aud='wrong'), token(roles=['admin'])):
-                    status, location, _ = request('scope', path, headers={} if value is None else {'Cookie':'AUTHP_ACCESS_TOKEN='+value})
+                    status, location, _ = request('logs', path, headers={} if value is None else {'Cookie':'AUTHP_ACCESS_TOKEN='+value})
                     check(status in (302,303,307,401,403) and (status >= 400 or location.startswith('https://apps.suite.test/')),
-                          'Scope gates '+path)
-                status, _, body = request('scope', path, headers={**forged, 'Cookie':'AUTHP_ACCESS_TOKEN='+valid})
-                check(status == 200, 'Scope admits a signed session to '+path)
+                          'Logs gates '+path)
+                status, _, body = request('logs', path, headers={**forged, 'Cookie':'AUTHP_ACCESS_TOKEN='+valid})
+                check(status == 200, 'Logs admits a signed session to '+path)
                 received = {k.lower(): v for k,v in json.loads(body).items()}
-                check('AUTHP_ACCESS_TOKEN='+valid in received.get('cookie',''), 'Scope forwards signed session to '+path)
-                check(received.get('x-token-subject') != 'forged', 'Scope strips forged identity on '+path)
+                check('AUTHP_ACCESS_TOKEN='+valid in received.get('cookie',''), 'Logs forwards signed session to '+path)
+                check(received.get('x-token-subject') != 'forged', 'Logs strips forged identity on '+path)
                 # A bearer token is never a suite session, even beside a valid cookie.
-                check(request('scope', path, headers={'Cookie':'AUTHP_ACCESS_TOKEN='+valid, 'Authorization':'Bearer caller'})[0]
-                      in (302,303,307,401,403), 'Scope refuses a bearer token as a session on '+path)
+                check(request('logs', path, headers={'Cookie':'AUTHP_ACCESS_TOKEN='+valid, 'Authorization':'Bearer caller'})[0]
+                      in (302,303,307,401,403), 'Logs refuses a bearer token as a session on '+path)
             shared = ('/logs?filename=test.hoot', '/catalog', '/metadata', '/reprocess', '/query', '/build-query', '/push')
             for path in shared:
-                origin = 'https://scope.suite.test'
-                status, _, body = request('scope', path, 'POST', {**forged, **signed, 'Origin':origin})
-                check(status == 200, 'Scope browser POST '+path)
+                origin = 'https://logs.suite.test'
+                status, _, body = request('logs', path, 'POST', {**forged, **signed, 'Origin':origin})
+                check(status == 200, 'Logs browser POST '+path)
                 received = {k.lower(): v for k,v in json.loads(body).items()}
                 check('AUTHP_ACCESS_TOKEN='+valid in received.get('cookie','') and received.get('origin') == origin
-                      and 'authorization' not in received, 'Scope keeps browser credentials and origin '+path)
-                check(request('scope', path, 'POST', {'Cookie':'AUTHP_ACCESS_TOKEN=invalid'})[0]
-                      in (302,303,307,401,403), 'Scope rejects forged browser session '+path)
+                      and 'authorization' not in received, 'Logs keeps browser credentials and origin '+path)
+                check(request('logs', path, 'POST', {'Cookie':'AUTHP_ACCESS_TOKEN=invalid'})[0]
+                      in (302,303,307,401,403), 'Logs rejects forged browser session '+path)
             for path in ('/manifest', '/receive', '/align', '/mcp'):
-                status, _, body = request('scope', path, 'POST', signed)
+                status, _, body = request('logs', path, 'POST', signed)
                 check(status == 200 and 'cookie' not in {k.lower() for k in json.loads(body)},
-                      'Scope strips a cookie on bearer-only '+path)
+                      'Logs strips a cookie on bearer-only '+path)
             for headers in ({}, signed, {'Cookie':'AUTHP_ACCESS_TOKEN=invalid'}):
-                status, _, body = request('scope', '/quack', 'POST', {**forged, **headers})
+                status, _, body = request('logs', '/quack', 'POST', {**forged, **headers})
                 received = {k.lower() for k in json.loads(body)}
                 check(status == 200 and 'cookie' not in received and not any(k.lower() in received for k in forged),
-                      'Scope accepts Quack protocol requests without forwarding a browser identity')
-            check(request('scope', '/quack/extra', 'POST')[0] == 404, 'Scope requires the exact Quack path')
+                      'Logs accepts Quack protocol requests without forwarding a browser identity')
+            check(request('logs', '/quack/extra', 'POST')[0] == 404, 'Logs requires the exact Quack path')
             endpoints = [(path,'POST') for path in (*shared, '/quack', '/align', '/manifest', '/receive', '/mcp',
                                                      '/oauth/token', '/oauth/register')]
             endpoints += [(path,'GET') for path in ('/health', '/.well-known/oauth-protected-resource',
                           '/.well-known/oauth-protected-resource/mcp', '/.well-known/oauth-authorization-server')]
             for path, method in endpoints:
-                status, _, body = request('scope', path, method, {**forged, 'Cookie':'AUTHP_ACCESS_TOKEN='+valid, 'Authorization':'Bearer tok'})
+                status, _, body = request('logs', path, method, {**forged, 'Cookie':'AUTHP_ACCESS_TOKEN='+valid, 'Authorization':'Bearer tok'})
                 received = {k.lower(): v for k,v in json.loads(body).items()}
                 check(status == 200 and received.get('authorization') == 'Bearer tok' and 'cookie' not in received
-                      and not any(k.lower() in received for k in forged), 'Scope passes bearer-only '+method+' '+path)
+                      and not any(k.lower() in received for k in forged), 'Logs passes bearer-only '+method+' '+path)
             for path in ('/v1/catalog/robots', '/admin', '/.well-known/other', '/tokens/extra', '/logs/extra', '/quack'):
-                check(request('scope', path, headers={'Cookie':'AUTHP_ACCESS_TOKEN='+valid})[0] == 404, 'Scope hides '+path)
+                check(request('logs', path, headers={'Cookie':'AUTHP_ACCESS_TOKEN='+valid})[0] == 404, 'Logs hides '+path)
             check(b'Test environment' not in request('apps','/auth/login')[2],'production login branding')
             print(f'{count} routing checks passed; no real app sessions or browser iframe behavior tested.')
         finally:

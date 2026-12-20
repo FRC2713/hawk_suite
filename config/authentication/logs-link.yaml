@@ -1,20 +1,20 @@
-# Added after the authentication overlay only while HAWK_SCOPE_WG_PEER is set:
-# the WireGuard link to Hawk Scope's server at home (docs/hawk-scope.md). Caddy
-# reaches the server at hawk-scope-link:8750 on a network shared with nothing else.
+# Added after the authentication overlay only while HAWK_LOG_WG_PEER is set:
+# the WireGuard link to Hawk Log Server at home (docs/hawk-log-server.md). Caddy
+# reaches the server at hawk-log-server-link:8750 on a network shared with nothing else.
 services:
   caddy:
-    networks: [scope]
-  hawk-scope-link:
+    networks: [logs]
+  hawk-log-server-link:
     # Pinned in scripts/release.py. It runs wg-quick on /etc/wireguard/wg0.conf,
     # which deploy.py writes from the two GitHub values (scripts/auth_config.py).
-    image: ${HAWK_SCOPE_LINK_IMAGE:?Pinned in scripts/release.py}
+    image: ${HAWK_LOG_LINK_IMAGE:?Pinned in scripts/release.py}
     restart: unless-stopped
-    networks: [scope]
+    networks: [logs]
     # The server at home dials in, so its address is never needed here.
     ports:
       - "51820:51820/udp"
     volumes:
-      - ${HAWK_SCOPE_LINK_CONFIG_DIR:?Written by deploy.py}:/etc/wireguard:ro
+      - ${HAWK_LOG_LINK_CONFIG_DIR:?Written by deploy.py}:/etc/wireguard:ro
     # OpenRC keeps its state in /run.
     tmpfs:
       - /run
@@ -38,4 +38,4 @@ services:
     mem_limit: 64m
 
 networks:
-  scope: {}
+  logs: {}

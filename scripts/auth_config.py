@@ -16,11 +16,11 @@ def checked(args, **kwargs):
     return result.stdout
 
 
-# Hawk Scope's routes and redirect trust, kept only while its link is deployed.
-SCOPE_BLOCK = re.compile(r'^[ \t]*# hawk-scope begin\n.*?^[ \t]*# hawk-scope end\n', re.S | re.M)
+# Hawk Log Server's routes and redirect trust, kept only while its link is deployed.
+LOG_SERVER_BLOCK = re.compile(r'^[ \t]*# hawk-log-server begin\n.*?^[ \t]*# hawk-log-server end\n', re.S | re.M)
 
 
-# The Linode's end of the link to Hawk Scope's server (10.88.0.2): forward TCP
+# The Linode's end of the link to Hawk Log Server (10.88.0.2): forward TCP
 # 8750 arriving from Caddy to it, and forward or accept nothing from the tunnel.
 LINK_CONFIG = """[Interface]
 Address = 10.88.0.1/32
@@ -40,7 +40,7 @@ AllowedIPs = 10.88.0.2/32
 
 
 def prepare_link(directory, private, peer):
-    """Write wg0.conf for the hawk-scope-link container from keys deploy.py has
+    """Write wg0.conf for the hawk-log-server-link container from keys deploy.py has
     checked, and return its directory.
 
     The container's root has no capabilities, so it can't read a file the deploy
@@ -55,7 +55,7 @@ def prepare_link(directory, private, peer):
     return str(directory)
 
 
-def prepare(target, directory, values, scope=False):
+def prepare(target, directory, values, logs=False):
     for name in REQUIRED:
         if not values.get(name):
             raise ValueError('missing ' + name)
@@ -92,8 +92,8 @@ def prepare(target, directory, values, scope=False):
         text = (Path(target) / 'config/authentication' / source).read_text(encoding='utf-8')
         for name, value in replacements.items():
             text = text.replace('__' + name + '__', value)
-        if not scope:
-            text = SCOPE_BLOCK.sub('', text)
+        if not logs:
+            text = LOG_SERVER_BLOCK.sub('', text)
         files[dest] = text.encode()
     for name, content in files.items():
         path = directory / name

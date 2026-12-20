@@ -29,9 +29,9 @@
 			trust login redirect uri domain exact mod.__DOMAIN__ path prefix /
 			trust login redirect uri domain exact bot.__DOMAIN__ path prefix /
 			trust login redirect uri domain exact learn.__DOMAIN__ path prefix /
-			# hawk-scope begin
-			trust login redirect uri domain exact scope.__DOMAIN__ path prefix /
-			# hawk-scope end
+			# hawk-log-server begin
+			trust login redirect uri domain exact logs.__DOMAIN__ path prefix /
+			# hawk-log-server end
 			crypto default token lifetime 604800
 			crypto key suite-production sign from file /etc/hawk-auth/private.pem
 			crypto key suite-production verify from file /etc/hawk-auth/public.pem
@@ -445,58 +445,58 @@ learn.__DOMAIN__ {
         }
     }
 }
-# hawk-scope begin
-# Hawk Scope runs on its own machine, reached through the hawk-scope-link
-# container's WireGuard tunnel (docs/hawk-scope.md).
-# Scope verifies the signed session and checks Origin on browser API requests.
+# hawk-log-server begin
+# Hawk Log Server runs on its own machine, reached through the hawk-log-server-link
+# container's WireGuard tunnel (docs/hawk-log-server.md).
+# The log server verifies the signed session and checks Origin on browser API requests.
 # An explicit Authorization header always takes precedence on shared API paths.
-(scope-signin-proxy) {
-    reverse_proxy hawk-scope-link:8750 {
+(logs-signin-proxy) {
+    reverse_proxy hawk-log-server-link:8750 {
         header_up -Authorization
         header_up -X-Hawk-Identity
     }
 }
-(scope-api-proxy) {
-    reverse_proxy hawk-scope-link:8750 {
+(logs-api-proxy) {
+    reverse_proxy hawk-log-server-link:8750 {
         header_up -Cookie
         header_up -X-Hawk-Identity
     }
 }
-scope.__DOMAIN__ {
+logs.__DOMAIN__ {
     route {
         import clear-suite-identity
-        @scopeSignIn path /tokens /oauth/authorize / /console.css /console.js /logs.js /preview.mjs
-        route @scopeSignIn {
+        @logsSignIn path /tokens /oauth/authorize / /console.css /console.js /logs.js /preview.mjs
+        route @logsSignIn {
             authorize with suite
-            import scope-signin-proxy
+            import logs-signin-proxy
         }
-        @scopeBrowser {
+        @logsBrowser {
             method POST
             path /logs /catalog /metadata /reprocess /query /build-query /push
             header Cookie *
             not header Authorization *
         }
-        route @scopeBrowser {
+        route @logsBrowser {
             authorize with suite
-            import scope-signin-proxy
+            import logs-signin-proxy
         }
         # DuckDB carries credentials in its protocol, independent of Suite cookies.
-        @scopeQuack {
+        @logsQuack {
             method POST
             path /quack
         }
-        route @scopeQuack {
-            import scope-api-proxy
+        route @logsQuack {
+            import logs-api-proxy
         }
         # Never allow an invalid token to fall back to a browser session.
-        @scopeApi path /health /logs /catalog /metadata /reprocess /query /build-query /push /align /manifest /receive /mcp /oauth/token /oauth/register /.well-known/oauth-protected-resource /.well-known/oauth-protected-resource/mcp /.well-known/oauth-authorization-server
-        route @scopeApi {
-            import scope-api-proxy
+        @logsApi path /health /logs /catalog /metadata /reprocess /query /build-query /push /align /manifest /receive /mcp /oauth/token /oauth/register /.well-known/oauth-protected-resource /.well-known/oauth-protected-resource/mcp /.well-known/oauth-authorization-server
+        route @logsApi {
+            import logs-api-proxy
         }
         respond "Page not found." 404
     }
     handle_errors {
-        respond "Hawk Scope is temporarily unavailable." 503
+        respond "Hawk Log Server is temporarily unavailable." 503
     }
 }
-# hawk-scope end
+# hawk-log-server end

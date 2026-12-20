@@ -5,10 +5,10 @@ import sys
 from urllib.parse import urlsplit
 
 
-def verify(domain, scope=False):
+def verify(domain, logs=False):
     targets = [(app, '/') for app in ('shop', 'mod', 'bot', 'scout', 'learn')]
-    if scope:
-        targets.extend([('scope', '/'), ('scope', '/tokens')])
+    if logs:
+        targets.extend([('logs', '/'), ('logs', '/tokens')])
     for app, path in targets:
         for headers in ({}, {'Cookie': 'AUTHP_ACCESS_TOKEN=invalid',
                              'X-Hawk-Identity': 'admin'}):
@@ -29,4 +29,4 @@ def verify(domain, scope=False):
 
 
 if __name__ == '__main__':
-    verify(sys.argv[1], scope='--scope' in sys.argv[2:])
+    verify(sys.argv[1], logs='--logs' in sys.argv[2:])
