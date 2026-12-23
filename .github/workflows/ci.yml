@@ -47,6 +47,23 @@ jobs:
           if DOMAIN='' docker compose config >/dev/null 2>&1; then
             echo 'Blank DOMAIN accepted'; exit 1
           fi
+      - name: Validate the Hawk Log Server link overlay
+        run: |
+          digest=sha256:$(printf 'c%.0s' $(seq 64))
+          cat > /tmp/link.env <<EOF
+          HAWK_AUTH_IMAGE=ghcr.io/frc2713/hawk-auth@$digest
+          HAWK_AUTH_CONFIG_DIR=/tmp/auth
+          HAWK_AUTH_ASSET_DIR=/tmp/assets
+          HAWK_AUTH_SLACK_TEAM_ID=TCI
+          HAWK_LOG_LINK_IMAGE=$(cd scripts && python3 -c 'import release; print(release.LOG_LINK_IMAGE)')
+          HAWK_LOG_LINK_CONFIG_DIR=/tmp/logs-link
+          EOF
+          docker compose --env-file /tmp/fixture.env --env-file /tmp/release.env --env-file /tmp/link.env \
+            -f docker-compose.yml -f config/authentication/compose.yaml -f config/authentication/logs-link.yaml \
+            config --format json > /tmp/link.json
+          python3 test/check_logs_link.py /tmp/link.json
+      - name: Test the Hawk Log Server link over a real tunnel
+        run: python3 scripts/test-logs-link.py
       - name: Validate Caddy and cloud-init
         run: |
           python3 -c "import yaml; yaml.safe_load(open('cloud-init.yaml'))"

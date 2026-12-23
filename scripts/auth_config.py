@@ -16,7 +16,48 @@ def checked(args, **kwargs):
     return result.stdout
 
 
-def prepare(target, directory, values):
+# Hawk Log Server's routes and redirect trust, kept only while its link is deployed.
+LOG_SERVER_BLOCK = re.compile(r'^[ \t]*# hawk-log-server begin\n.*?^[ \t]*# hawk-log-server end\n', re.S | re.M)
+
+
+# The Linode's end of the link to Hawk Log Server (10.88.0.2): forward TCP
+# 8750 and 9494 arriving from Caddy to it, and forward or accept nothing from the tunnel.
+LINK_CONFIG = """[Interface]
+Address = 10.88.0.1/32
+ListenPort = 51820
+PrivateKey = {private}
+PostUp = iptables -t nat -A PREROUTING ! -i %i -p tcp --dport 8750 -j DNAT --to-destination 10.88.0.2:8750
+PostUp = iptables -t nat -A PREROUTING ! -i %i -p tcp --dport 9494 -j DNAT --to-destination 10.88.0.2:9494
+PostUp = iptables -t nat -A POSTROUTING -o %i -j MASQUERADE
+PostUp = iptables -P FORWARD DROP
+PostUp = iptables -A FORWARD ! -i %i -o %i -p tcp -d 10.88.0.2 --dport 8750 -j ACCEPT
+PostUp = iptables -A FORWARD ! -i %i -o %i -p tcp -d 10.88.0.2 --dport 9494 -j ACCEPT
+PostUp = iptables -A FORWARD -i %i -m conntrack --ctstate ESTABLISHED,RELATED -j ACCEPT
+PostUp = iptables -A INPUT -i %i -j DROP
+
+[Peer]
+PublicKey = {peer}
+AllowedIPs = 10.88.0.2/32
+"""
+
+
+def prepare_link(directory, private, peer):
+    """Write wg0.conf for the hawk-log-server-link container from keys deploy.py has
+    checked, and return its directory.
+
+    The container's root has no capabilities, so it can't read a file the deploy
+    user owns unless others may. The release's config directory above this one
+    is 0700, which keeps the key private on the host."""
+    directory = Path(directory)
+    directory.mkdir(mode=0o755)
+    os.chmod(directory, 0o755)
+    path = directory / 'wg0.conf'
+    path.write_text(LINK_CONFIG.format(private=private, peer=peer), encoding='utf-8', newline='\n')
+    os.chmod(path, 0o644)
+    return str(directory)
+
+
+def prepare(target, directory, values, logs=False):
     for name in REQUIRED:
         if not values.get(name):
             raise ValueError('missing ' + name)
@@ -53,6 +94,8 @@ def prepare(target, directory, values):
         text = (Path(target) / 'config/authentication' / source).read_text(encoding='utf-8')
         for name, value in replacements.items():
             text = text.replace('__' + name + '__', value)
+        if not logs:
+            text = LOG_SERVER_BLOCK.sub('', text)
         files[dest] = text.encode()
     for name, content in files.items():
         path = directory / name

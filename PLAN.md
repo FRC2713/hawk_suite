@@ -34,7 +34,10 @@ image; hawk_suite composes them.
   reason to live in this stack; rhr-mfg was superseded by hawk-shop. hawk-bot
   was added deliberately, and it earns the slot the same way the others do: a
   server-side app with state, an inbound webhook that needs a public HTTPS
-  hostname, and no home other than this host.
+  hostname, and no home other than this host. Hawk Log Server is the exception that
+  proves the rule: it needs the gateway's sign-in and public HTTPS, but its
+  queries need more memory than this host has, so it runs at home, installs its
+  own releases, and the suite only routes to it ([docs/hawk-log-server.md](docs/hawk-log-server.md)).
 - **Offline / pit mode.** It was a goal when QRScout was in scope. hawk-mod
   requires public HTTPS reachability by construction, so the suite is now a
   public-internet deployment. `DOMAIN=localhost` still brings the stack up;

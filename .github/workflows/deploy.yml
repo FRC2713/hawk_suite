@@ -62,6 +62,11 @@ jobs:
           # hawk-mod's lifecycle sync. Optional: unset, hawk-mod runs as before
           # and /hawkmod lifecycle says Google is not configured.
           LIFECYCLE_SHEET_ID: ${{ vars.LIFECYCLE_SHEET_ID }}
+          # The WireGuard link to Hawk Log Server; its hawk-log-server-link
+          # command prints both. Optional: unset, neither the link nor
+          # logs.<domain> is deployed (docs/hawk-log-server.md).
+          HAWK_LOG_WG_PEER: ${{ vars.HAWK_LOG_WG_PEER }}
+          HAWK_LOG_WG_PRIVATE_KEY: ${{ secrets.HAWK_LOG_WG_PRIVATE_KEY }}
           # hawk-shop's Onshape API key. Optional: unset, CAD features return
           # 409 and the rest of Shop works. The base URL defaults in Compose.
           ONSHAPE_BASE_URL: ${{ vars.ONSHAPE_BASE_URL }}

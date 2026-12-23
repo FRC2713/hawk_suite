@@ -20,6 +20,12 @@ The apps live in their own repos and publish container images to GHCR:
 | hawk-learn | `FRC2713/software_training` | `ghcr.io/frc2713/hawk-learn` | Interactive Java software training curriculum |
 | hawk-cad | `FRC2713/hawk-cad` | `ghcr.io/frc2713/hawk-cad` | Library of off-the-shelf parts and their CAD files, for people and agents |
 
+Hawk Log Server (`FRC2713/hawk-log-server`, robot-log library and queries) is the one
+exception to "single Linode": it runs in a container at home and installs its
+own releases there. The suite runs the Linode's end of the WireGuard link to it
+(the `hawk-log-server-link` service, a pinned WireGuard image) and routes `logs.<domain>`
+through that. Read `docs/hawk-log-server.md` before changing either.
+
 Implication: bugs in an app's *behavior* belong in that app's repo, not here.
 This repo owns routing, wiring, env plumbing, and the deploy/update experience.
 
