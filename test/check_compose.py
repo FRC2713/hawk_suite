@@ -29,7 +29,7 @@ assert len({
     mod['SLACK_SIGNING_SECRET'],
     bot['SLACK_SIGNING_SECRET'],
 }) == 3
-for app in ('hawk-shop', 'hawk-mod', 'hawk-bot', 'hawk-eye', 'hawk-learn'):
+for app in ('hawk-shop', 'hawk-mod', 'hawk-bot', 'hawk-eye', 'hawk-learn', 'hawk-cad'):
     assert '@sha256:' in services[app]['image']
 
 learn = services['hawk-learn']
@@ -62,16 +62,30 @@ assert 'ports' not in eye
 assert eye['volumes'][0]['source'] == 'hawk_eye_data'
 assert eye['volumes'][0]['target'] == '/data'
 
+cad = services['hawk-cad']
+assert cad['environment'] == {
+    'APP_URL': 'https://cad.ci.example.org', 'HOST': '0.0.0.0',
+    'PORT': '3000', 'DATA_DIR': '/data', 'LOG_LEVEL': 'info',
+    'GOOGLE_DRIVE_FOLDER_ID': 'ci-drive-folder', 'GOOGLE_SERVICE_ACCOUNT_KEY_BASE64': 'cad-google',
+}
+assert cad['volumes'][0]['source'] == 'hawk_cad_data'
+assert cad['volumes'][0]['target'] == '/data'
+# Three apps hold a Google service account. Each must be its own.
+assert len({services[name]['environment']['GOOGLE_SERVICE_ACCOUNT_KEY_BASE64']
+            for name in ('hawk-mod', 'hawk-bot', 'hawk-cad')}) == 3
+
 for service, config in services.items():
+    if service != "hawk-cad":
+        assert "GOOGLE_DRIVE_FOLDER_ID" not in config.get("environment", {})
     if service != "hawk-eye":
         assert not {"TBA_API_KEY", "MATCH13_API_KEY", "MATCH13_ACCOUNT"}.intersection(config.get("environment", {}))
 
 # Each application can reach Caddy, but no sibling application shares its bridge.
 # hawk-learn also joins the internal-only learn_runner bridge to reach its sandbox.
-for app in ('shop', 'mod', 'bot', 'eye'):
+for app in ('shop', 'mod', 'bot', 'eye', 'cad'):
     service = services['hawk-' + app]
     assert set(service['networks']) == {app}
     assert not service.get('ports')
 assert set(services['hawk-learn']['networks']) == {'learn', 'learn_runner'}
 assert not services['hawk-learn'].get('ports')
-assert set(services['caddy']['networks']) == {'shop', 'mod', 'bot', 'eye', 'learn'}
+assert set(services['caddy']['networks']) == {'shop', 'mod', 'bot', 'eye', 'learn', 'cad'}

@@ -44,7 +44,7 @@ class PromoteTests(unittest.TestCase):
         self.assertEqual(self.run_promote('hawk-eye'), 0)
         after = json.loads(self.release.read_text())
         self.assertEqual(after['apps']['hawk-eye'], dict(revision=NEW_SHA, digest=NEW_DIGEST, contract=1))
-        for app in ('hawk-shop', 'hawk-mod', 'hawk-bot', 'hawk-learn'):
+        for app in ('hawk-shop', 'hawk-mod', 'hawk-bot', 'hawk-learn', 'hawk-cad'):
             self.assertEqual(after['apps'][app], before['apps'][app])
 
     def test_hawk_learn_resolves_against_software_training_repo(self):

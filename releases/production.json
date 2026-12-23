@@ -25,6 +25,11 @@
       "revision": "ca80ed596d2c1abbe72ef36becddfeb2c6121e6a",
       "digest": "sha256:f1d1eca1de0943e1177f0b41c86a4dc39f2d21260fd75e502ac10600e018cdd8",
       "contract": 1
+    },
+    "hawk-cad": {
+      "revision": "a9f1bc312ba44f96d286cae032a310bf8d97b14d",
+      "digest": "sha256:c308476bfa69f836eee04eb599409e52b034f8d2681edd17eb238606f30a6f98",
+      "contract": 1
     }
   },
   "authentication": {

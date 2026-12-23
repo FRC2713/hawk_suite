@@ -18,11 +18,13 @@ The apps live in their own repos and publish container images to GHCR:
 | hawk-bot | `FRC2713/hawk-bot` | `ghcr.io/frc2713/hawk-bot` | Team assistant for Slack (`/hawkbot`) |
 | hawk-eye | `FRC2713/hawk-eye` | `ghcr.io/frc2713/hawk-eye` | Scouting construction page and design docs |
 | hawk-learn | `FRC2713/software_training` | `ghcr.io/frc2713/hawk-learn` | Interactive Java software training curriculum |
+| hawk-cad | `FRC2713/hawk-cad` | `ghcr.io/frc2713/hawk-cad` | Library of off-the-shelf parts and their CAD files, for people and agents |
 
 Implication: bugs in an app's *behavior* belong in that app's repo, not here.
 This repo owns routing, wiring, env plumbing, and the deploy/update experience.
 
-Scope is deliberately these four apps. Read `docs/hawk-eye.md` before changing
+Scope is deliberately these apps. Read `docs/hawk-cad.md` before changing
+Hawk CAD releases or routes. Read `docs/hawk-eye.md` before changing
 Hawk Eye releases or public routes. Its construction page and docs are public;
 Slack-signed-in members can view scouting and edit the pick list, and on authenticated releases can connect MCP clients to `/mcp` through OAuth to read and add reports (`docs/hawk-eye-mcp-oauth.md`); REST stays blocked. QRScout and rhr-mfg were removed — see
 PLAN.md's non-goals before adding anything back.
@@ -72,7 +74,7 @@ One Docker host runs everything (`docker-compose.yml`):
   tokens at all, which is what keeps it uncontroversial next to hawk-mod.
 
 Routing lives in `Caddyfile`: `apps.` → portal, `shop.` → hawk-shop:3000, `mod.` →
-hawk-mod:3000, `bot.` → hawk-bot:3000, `scout.` → hawk-eye:3000, `learn.` → hawk-learn:3000. `$DOMAIN` is interpolated at container
+hawk-mod:3000, `bot.` → hawk-bot:3000, `scout.` → hawk-eye:3000, `learn.` → hawk-learn:3000, `cad.` → hawk-cad:3000 (health only without the gateway). `$DOMAIN` is interpolated at container
 start. Editing the Caddyfile also means bumping `CADDY_CONFIG_REV` in
 `docker-compose.yml` — the comment there says why.
 

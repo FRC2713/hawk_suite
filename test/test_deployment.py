@@ -79,6 +79,7 @@ class ReleaseTests(unittest.TestCase):
         text = render(release())
         self.assertEqual(len(text.splitlines()), len(APPS))
         self.assertIn('HAWK_BOT_IMAGE=ghcr.io/frc2713/hawk-bot@sha256:', text)
+        self.assertIn('HAWK_CAD_IMAGE=ghcr.io/frc2713/hawk-cad@sha256:', text)
         self.assertIn('HAWK_LEARN_IMAGE=ghcr.io/frc2713/hawk-learn@sha256:', text)
         with self.assertRaises(ValueError):
             image('arbitrary-image', {})
@@ -253,15 +254,15 @@ class ComposeCredentialTests(unittest.TestCase):
             overlay = json.loads(subprocess.check_output(command+['-f',str(ROOT/'config/authentication/compose.yaml'),
                                                                  'config','--format','json']))
         # Every app consumes the isolated gateway's identity headers.
-        self.assertEqual(set(APPS), {'hawk-shop', 'hawk-eye', 'hawk-mod', 'hawk-bot', 'hawk-learn'})
+        self.assertEqual(set(APPS), {'hawk-shop', 'hawk-eye', 'hawk-mod', 'hawk-bot', 'hawk-learn', 'hawk-cad'})
         for app in APPS:
             self.assertNotIn('HAWK_SUITE_TRUST_PROXY', base['services'][app]['environment'], msg=app)
         for app in APPS:
             self.assertNotIn('MCP_OAUTH_ENABLED', base['services'][app]['environment'], msg=app)
         for app in APPS:
             app_base, gated_app = base['services'][app], overlay['services'][app]
-            # Only Eye offers MCP OAuth (docs/hawk-eye-mcp-oauth.md).
-            oauth = {'MCP_OAUTH_ENABLED': 'true'} if app == 'hawk-eye' else {}
+            # Eye and CAD offer MCP OAuth (docs/hawk-eye-mcp-oauth.md, docs/hawk-cad.md).
+            oauth = {'MCP_OAUTH_ENABLED': 'true'} if app in ('hawk-eye', 'hawk-cad') else {}
             self.assertEqual({**app_base['environment'], 'HAWK_SUITE_ISSUER': 'https://apps.ci.example.org/',
                               'HAWK_SUITE_TRUST_PROXY': 'true', 'HAWK_SUITE_TEAM_ID': 'TAPPROVED', **oauth},
                              gated_app['environment'], msg=app)

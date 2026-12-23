@@ -61,6 +61,10 @@
         <h2>Hawk Learn</h2>
         <p>Interactive Java and robotics software training curriculum.</p>
       </a>
+      <a class="app" id="cad" href="#">
+        <h2>Hawk CAD</h2>
+        <p>Off-the-shelf parts and their CAD files.</p>
+      </a>
     </div>
     <footer>
       Built by <a href="https://github.com/FRC2713">FRC 2713 Red Hawk Robotics</a>
@@ -68,7 +72,7 @@
   </main>
   <script>
     // The portal is served at apps.<domain>; the apps are siblings at
-    // shop./mod./bot./scout./learn.<domain>, so drop this page's own "apps." label first.
+    // shop./mod./bot./scout./learn./cad.<domain>, so drop this page's own "apps." label first.
     const host = window.location.host.replace(/^apps\./, '');
     const proto = window.location.protocol;
     document.getElementById('shop').href = `${proto}//shop.${host}`;
@@ -76,6 +80,7 @@
     document.getElementById('bot').href = `${proto}//bot.${host}`;
     document.getElementById('scout').href = `${proto}//scout.${host}/`;
     document.getElementById('learn').href = `${proto}//learn.${host}/`;
+    document.getElementById('cad').href = `${proto}//cad.${host}/`;
   </script>
 </body>
 </html>

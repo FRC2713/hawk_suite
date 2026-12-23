@@ -13,15 +13,19 @@ that routes a subdomain to each, environment templates, and setup tooling.
 
 | URL | App |
 | --- | --- |
-| `https://apps.<domain>` | Portal — links to all four |
+| `https://apps.<domain>` | Portal — links to every app |
 | `https://shop.<domain>` | **hawk-shop** — manufacturing kanban driven by Onshape |
 | `https://mod.<domain>` | **hawk-mod** — youth-protection DM monitoring for Slack |
 | `https://bot.<domain>` | **hawk-bot** — team assistant for Slack, `/hawkbot` |
 | `https://scout.<domain>` | **hawk-eye** events, provider match data, and design docs |
 | `https://learn.<domain>` | **hawk-learn** — interactive Java software training curriculum |
+| `https://cad.<domain>` | **hawk-cad** — off-the-shelf parts and their CAD files, for people and agents |
 
 Hawk Eye serves read-only events, team provider views, and docs at `scout.<domain>`.
 See [its deployment notes](docs/hawk-eye.md).
+
+Hawk CAD keeps its files in Google Drive and opens only behind the gateway.
+See [its deployment notes](docs/hawk-cad.md).
 
 Mod, Bot, and Eye's event/team views and docs sit behind a shared Caddy/Slack
 authentication gateway; see
@@ -54,7 +58,7 @@ credentials, generates both Slack apps' secrets, writes `.env`, and starts the
 stack.
 
 DNS: point A records for `apps.<domain>`, `shop.<domain>`, `mod.<domain>`, and
-`bot.<domain>`, and `scout.<domain>` at the host (or a wildcard `*.<domain>`). The bare domain is
+`bot.<domain>`, `scout.<domain>`, `learn.<domain>`, and `cad.<domain>` at the host (or a wildcard `*.<domain>`). The bare domain is
 never served, so it can keep pointing at the team website.
 
 [`cloud-init.yaml`](cloud-init.yaml) gets a fresh Linode to the point of that

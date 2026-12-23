@@ -67,9 +67,10 @@ Retain existing credentials. The complete production secret names are:
 | `HAWK_BOT_SLACK_SIGNING_SECRET`, `HAWK_BOT_SLACK_CLIENT_ID`, `HAWK_BOT_SLACK_CLIENT_SECRET`, `HAWK_BOT_SLACK_STATE_SECRET` | hawk-bot's separate Slack application |
 | `HAWK_BOT_TOKEN_ENCRYPTION_KEY` | hawk-bot's encryption key |
 | `HAWK_BOT_GOOGLE_SERVICE_ACCOUNT_KEY_BASE64` | Required hawk-bot Calendar service account key |
+| `HAWK_CAD_GOOGLE_SERVICE_ACCOUNT_KEY_BASE64` | Required hawk-cad Drive service account key, separate from the other two; see [hawk-cad.md](hawk-cad.md) |
 | `BACKUP_ENCRYPTION_KEY` | Separate backup key, minimum 32 characters |
 
-Variables are `DOMAIN`, `LOG_MODE`, `TZ`, `MANAGED_USERGROUPS`, `REPORT_TIME`, `LIFECYCLE_SHEET_ID` and `ONSHAPE_BASE_URL` (optional, default `https://cad.onshape.com`) and `ONSHAPE_WEBHOOK_BASE_URL` (optional public Shop origin, such as `https://shop.<domain>`). Defaults are defined in the workflow. `REPORT_TIME` is an HH:MM seed, not cron; the saved `/hawkmod config` value wins. `MANAGED_USERGROUPS` is the administrator-editable group allowlist. Student and adult roles come from the lifecycle sheet. The old `STUDENT_USERGROUP`, `ADULT_USERGROUP`, `DIGEST_CRON` and `QUARTERLY_CRON` knobs are retired.
+Variables are `HAWK_CAD_GOOGLE_DRIVE_FOLDER_ID` (required, see [hawk-cad.md](hawk-cad.md)), `DOMAIN`, `LOG_MODE`, `TZ`, `MANAGED_USERGROUPS`, `REPORT_TIME`, `LIFECYCLE_SHEET_ID` and `ONSHAPE_BASE_URL` (optional, default `https://cad.onshape.com`) and `ONSHAPE_WEBHOOK_BASE_URL` (optional public Shop origin, such as `https://shop.<domain>`). Defaults are defined in the workflow. `REPORT_TIME` is an HH:MM seed, not cron; the saved `/hawkmod config` value wins. `MANAGED_USERGROUPS` is the administrator-editable group allowlist. Student and adult roles come from the lifecycle sheet. The old `STUDENT_USERGROUP`, `ADULT_USERGROUP`, `DIGEST_CRON` and `QUARTERLY_CRON` knobs are retired.
 
 Private GHCR images are pulled using the approved workflow job's short-lived
 `GITHUB_TOKEN`, limited to Packages read. The transport sends it through SSH
@@ -220,6 +221,7 @@ no separate login and relies on these headers. No new Slack scopes are needed.
 | `mod`, `bot` | POST `/slack/events`; GET `/slack/oauth_redirect`; GET/HEAD `/health` | Gateway membership required, then the app's own permission checks |
 | `shop` | GET/HEAD `/api/health` and `/health`; GET/HEAD `/onshape_connector` with `Sec-Fetch-Dest: iframe`, static assets, and exact POST `/auth/embed/exchange`, which Shop protects with origin and one-use proof checks | Gateway membership required; Shop verifies the identity headers on every data route |
 | `scout` | GET/HEAD `/health`, partner pick list pages and static app assets; exact partner join/leave/chat POSTs, authorized by Eye's share code; MCP OAuth metadata, exact POST `/oauth/register`, `/oauth/token`, `/oauth/revoke`, and `/mcp` with the client's bearer token and no cookies | Event/team views, scouting, the host pick list and its three edit actions, docs, and the MCP consent and connected-apps pages require gateway membership; other routes 503. See [the exact allowlist](hawk-eye.md). |
+| `cad` | GET/HEAD `/health` and MCP OAuth metadata; exact POST `/oauth/register`, `/oauth/token`, `/oauth/revoke`; `/mcp` with the client's bearer token; exact GET `/download/<secret>` and PUT `/upload/<secret>` links for agents. None carries a cookie or identity | Gateway membership required; Hawk CAD checks the identity headers again on every route |
 
 The Deploy plan requires an `authentication` entry in the release manifest;
 its absence intentionally blocks deployment until a tested gateway image is
