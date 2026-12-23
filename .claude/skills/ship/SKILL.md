@@ -1,6 +1,6 @@
 ---
 name: ship
-description: Ship one or more hawk apps (hawk-shop, hawk-mod, hawk-bot, hawk-eye, hawk-learn) to production — wait for the published image, promote its digest in releases/production.json, open and merge the release PR, then follow the Deploy run. Use when the user says "ship", "deploy", "release" or "promote" an app or commit.
+description: Ship one or more hawk apps (hawk-shop, hawk-mod, hawk-bot, hawk-eye, hawk-learn, hawk-cad) to production — wait for the published image, promote its digest in releases/production.json, open and merge the release PR, then follow the Deploy run. Use when the user says "ship", "deploy", "release" or "promote" an app or commit.
 ---
 
 # Ship an app release
@@ -20,6 +20,7 @@ passed its smoke tests.
   The `publish` job is the one that matters. The `propose` job fails until the
   app repos drop it (it needs a GitHub App that was never set up), so judge the
   run by `gh run view <id> -R FRC2713/<app> --json jobs`, not its overall result.
+- hawk-cad publishes on every push to main too, but its workflow is `image.yml`.
 - hawk-eye publishes only when started by hand:
   `gh workflow run image.yml -R FRC2713/hawk-eye --ref main`, then find and watch
   that run. It takes about 8 minutes.

@@ -12,7 +12,7 @@ import sys
 import tarfile
 import tempfile
 from datetime import datetime, timezone
-from release import APPS, STATEFUL_APPS, image, sidecar_image, validate, auth_image
+from release import APPS, APP_DB, STATEFUL_APPS, image, sidecar_image, validate, auth_image
 from auth_config import prepare as prepare_auth
 from backup_auth import backup_tag
 
@@ -124,7 +124,7 @@ def backup(state, backup_id, key, project="hawk-suite"):
             module = './.output/server/node_modules/better-sqlite3,better-sqlite3' if app == 'hawk-shop' else 'better-sqlite3'
             # Open read-only: never initialize migrations in the old application.
             script = "let D;for(const m of process.argv[1].split(',')){try{D=require(m);break}catch{}}const d=new D('/data/'+process.argv[2]+'.db',{readonly:true,fileMustExist:true});d.backup(process.argv[3]).then(()=>d.close()).catch(()=>process.exit(1));"
-            run(['docker', 'exec', cid, 'node', '-e', script, module, 'app' if app == 'hawk-eye' else app, target], stdout=subprocess.DEVNULL)
+            run(['docker', 'exec', cid, 'node', '-e', script, module, 'app' if app in APP_DB else app, target], stdout=subprocess.DEVNULL)
             try:
                 run(['docker', 'cp', cid + ':' + target, str(scratch / (app + '.db'))], stdout=subprocess.DEVNULL)
                 if app == 'hawk-shop':

@@ -67,9 +67,11 @@ Five A records, all to the Linode's public IPv4:
 | `mod`          | A    | the Linode's IP  |
 | `bot`          | A    | the Linode's IP  |
 | `scout`        | A    | the Linode's IP  |
+| `learn`        | A    | the Linode's IP  |
+| `cad`          | A    | the Linode's IP  |
 
 The bare domain is never served by this stack — it can keep pointing at the
-team website. A wildcard `*.<domain>` instead of the five subdomain records
+team website. A wildcard `*.<domain>` instead of these records
 works too, if nothing else occupies the zone's subdomains. Add AAAA records
 for the IPv6 address if you want it reachable over v6.
 
@@ -295,7 +297,7 @@ least want.
 
 ## Backups
 
-Four app volumes hold state including Hawk Eye:
+These app volumes hold state:
 
 | Volume            | Contents                                                    |
 | ----------------- | ----------------------------------------------------------- |
@@ -303,6 +305,7 @@ Four app volumes hold state including Hawk Eye:
 | `hawk_mod_data`   | parental-consent records; at `LOG_MODE=full`, students' DM text |
 | `hawk_bot_data`   | hawk-bot's workspace install token and its settings table   |
 | `hawk_eye_data`   | Hawk Eye SQLite database, `/data/app.db` |
+| `hawk_cad_data`   | Hawk CAD SQLite database, `/data/app.db`. Its CAD files are in Google Drive |
 
 `hawk_bot_data` is the one you can afford to lose: an admin reinstalling and a
 coach re-entering a couple of settings recreates it. Back up the other app volumes. See [hawk-eye.md](hawk-eye.md) for Hawk Eye.

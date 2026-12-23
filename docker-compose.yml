@@ -16,7 +16,7 @@ services:
       # hawk-deploy reloads the config explicitly, but only from the version
       # installed on the host; bump this when changing the Caddyfile to force a
       # recreate regardless of which hawk-deploy the host is running.
-      CADDY_CONFIG_REV: "11"
+      CADDY_CONFIG_REV: "12"
     volumes:
       - ./Caddyfile:/etc/caddy/Caddyfile:ro
       - ./portal:/srv/portal:ro
@@ -24,13 +24,14 @@ services:
       - caddy_config:/config
     # Start order only, deliberately not `condition: service_healthy`: an app
     # missing a credential should not keep the proxy (and the other app) down.
-    networks: [shop, mod, bot, eye, learn]
+    networks: [shop, mod, bot, eye, learn, cad]
     depends_on:
       - hawk-shop
       - hawk-mod
       - hawk-bot
       - hawk-eye
       - hawk-learn
+      - hawk-cad
 
   hawk-shop:
     networks: [shop]
@@ -187,6 +188,25 @@ services:
       - hawk_eye_data:/data
     # The image carries its own HEALTHCHECK against /health.
 
+  hawk-cad:
+    networks: [cad]
+    image: ${HAWK_CAD_IMAGE:-ghcr.io/frc2713/hawk-cad:${HAWK_CAD_TAG:-latest}}
+    restart: unless-stopped
+    environment:
+      HOST: 0.0.0.0
+      PORT: 3000
+      DATA_DIR: /data
+      APP_URL: ${HAWK_CAD_APP_URL:-https://cad.${DOMAIN}}
+      LOG_LEVEL: ${HAWK_CAD_LOG_LEVEL:-info}
+      # CAD files live in this shared drive, not on this host. Unset, they would
+      # go in the volume below; hawk-cad refuses to deploy like that behind the
+      # gateway. This account is hawk-cad's own: it can see only that drive.
+      GOOGLE_DRIVE_FOLDER_ID: ${HAWK_CAD_GOOGLE_DRIVE_FOLDER_ID:-}
+      GOOGLE_SERVICE_ACCOUNT_KEY_BASE64: ${HAWK_CAD_GOOGLE_SERVICE_ACCOUNT_KEY_BASE64:-}
+    volumes:
+      - hawk_cad_data:/data
+    # The image carries its own HEALTHCHECK against /health.
+
   hawk-learn:
     networks: [learn, learn_runner]
     image: ${HAWK_LEARN_IMAGE:-ghcr.io/frc2713/hawk-learn:${HAWK_LEARN_TAG:-latest}}
@@ -223,6 +243,7 @@ volumes:
   hawk_mod_data:
   hawk_bot_data:
   hawk_eye_data:
+  hawk_cad_data:
 
 # Each backend shares a network only with Caddy; outbound API access remains enabled.
 # learn_runner is internal-only so student code has no internet or sibling-app route.
@@ -232,5 +253,6 @@ networks:
   bot: {}
   eye: {}
   learn: {}
+  cad: {}
   learn_runner:
     internal: true

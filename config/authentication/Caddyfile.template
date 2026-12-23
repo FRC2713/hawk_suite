@@ -29,6 +29,7 @@
 			trust login redirect uri domain exact mod.__DOMAIN__ path prefix /
 			trust login redirect uri domain exact bot.__DOMAIN__ path prefix /
 			trust login redirect uri domain exact learn.__DOMAIN__ path prefix /
+			trust login redirect uri domain exact cad.__DOMAIN__ path prefix /
 			crypto default token lifetime 604800
 			crypto key suite-production sign from file /etc/hawk-auth/private.pem
 			crypto key suite-production verify from file /etc/hawk-auth/public.pem
@@ -443,5 +444,83 @@ learn.__DOMAIN__ {
             authorize with suite
             import learn-proxy
         }
+    }
+}
+# Hawk CAD (docs/hawk-cad.md). Its app decides access again in
+# src/server/access.ts, so a route missing here fails closed there too.
+(cad-proxy) {
+    reverse_proxy hawk-cad:3000 {
+        header_up -Authorization
+        header_up -X-Hawk-Identity
+    }
+}
+# Agent routes never see a Suite cookie, so a browser session cannot stand in
+# for an agent's own credential.
+(cad-agent-proxy) {
+    reverse_proxy hawk-cad:3000 {
+        header_up -Authorization
+        header_up -Cookie
+        header_up -X-Hawk-Identity
+    }
+}
+(cad-mcp-proxy) {
+    reverse_proxy hawk-cad:3000 {
+        header_up -Cookie
+        header_up -X-Hawk-Identity
+    }
+}
+cad.__DOMAIN__ {
+    route {
+        import clear-suite-identity
+        @cadPublic {
+            method GET HEAD
+            path /health /.well-known/oauth-protected-resource /.well-known/oauth-protected-resource/mcp /.well-known/oauth-authorization-server
+        }
+        route @cadPublic {
+            import cad-agent-proxy
+        }
+        @cadOAuth {
+            method POST
+            path /oauth/register /oauth/token /oauth/revoke
+            expression {http.request.uri.query} == ''
+        }
+        route @cadOAuth {
+            import cad-agent-proxy
+        }
+        # Stateless Streamable HTTP. The client's bearer token is the only
+        # credential. The app answers GET and DELETE with 405.
+        @cadMcp {
+            method POST GET DELETE
+            path /mcp
+            expression {http.request.uri.query} == ''
+        }
+        route @cadMcp {
+            import cad-mcp-proxy
+        }
+        # Links the app gives an agent. Each holds a secret for one model, and
+        # works for an hour while the member keeps the agent connected.
+        @cadDownload {
+            method GET
+            path_regexp cadDownload ^/download/hck_dl_[A-Za-z0-9_-]{43}$
+            expression {http.request.uri.query} == ''
+        }
+        route @cadDownload {
+            import cad-agent-proxy
+        }
+        @cadUpload {
+            method PUT
+            path_regexp cadUpload ^/upload/hck_ul_[A-Za-z0-9_-]{43}$
+            expression {http.request.uri.query} == ''
+        }
+        route @cadUpload {
+            import cad-agent-proxy
+        }
+        route {
+            authorize with suite
+            import cad-proxy
+        }
+    }
+    handle_errors {
+        respond "Hawk CAD is temporarily unavailable." 503
     }
 }

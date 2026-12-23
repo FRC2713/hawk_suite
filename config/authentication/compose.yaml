@@ -3,7 +3,7 @@ services:
   caddy:
     image: ${HAWK_AUTH_IMAGE:?Pin the tested authentication image in the release}
     environment:
-      CADDY_CONFIG_REV: auth-eye-compression-v13
+      CADDY_CONFIG_REV: auth-cad-v14
     volumes:
       - ${HAWK_AUTH_CONFIG_DIR:?Private release configuration}:/etc/hawk-auth:ro
       - ${HAWK_AUTH_CONFIG_DIR}/Caddyfile:/etc/caddy/Caddyfile:ro
@@ -35,6 +35,13 @@ services:
       HAWK_SUITE_ISSUER: https://apps.${DOMAIN}/
       HAWK_SUITE_TRUST_PROXY: "true"
       HAWK_SUITE_TEAM_ID: ${HAWK_AUTH_SLACK_TEAM_ID:?Verified gateway workspace}
+  hawk-cad:
+    environment:
+      HAWK_SUITE_ISSUER: https://apps.${DOMAIN}/
+      HAWK_SUITE_TRUST_PROXY: "true"
+      HAWK_SUITE_TEAM_ID: ${HAWK_AUTH_SLACK_TEAM_ID:?Verified gateway workspace}
+      # Members connect agents with Slack sign-in, as they do for hawk-eye.
+      MCP_OAUTH_ENABLED: "true"
   hawk-learn:
     environment:
       HAWK_SUITE_ISSUER: https://apps.${DOMAIN}/

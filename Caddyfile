@@ -41,6 +41,21 @@ learn.{$DOMAIN} {
 	reverse_proxy hawk-learn:3000
 }
 
+# Hawk CAD has no sign-in of its own, and anyone who reaches it can edit the
+# library. It opens only behind the authentication gateway.
+cad.{$DOMAIN} {
+	@health {
+		method GET HEAD
+		path /health
+	}
+	handle @health {
+		reverse_proxy hawk-cad:3000
+	}
+	handle {
+		respond "Hawk CAD needs the Hawk Suite sign-in gateway." 503
+	}
+}
+
 # Hawk Eye exposes event/provider views, bounded TBA refresh, and design docs.
 # Keep scouting APIs and mutation routes blocked until authorization exists.
 scout.{$DOMAIN} {
