@@ -99,7 +99,19 @@ def check_containers(compose, release, authenticated):
                 raise ValueError('wrong image running: ' + app)
 
 
-def backup(state, backup_id, key, project="hawk-suite"):
+def volume_is_empty(volume, ref):
+    """Look inside a volume without changing it. Anything unexpected raises."""
+    result = subprocess.run(
+        ['docker', 'run', '--rm', '--network', 'none', '--user', '0', '--entrypoint', 'node',
+         '--mount', f'type=volume,src={volume},dst=/probe,readonly,volume-nocopy', ref,
+         '-e', 'process.exit(require("node:fs").readdirSync("/probe").length ? 10 : 0)'],
+        stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    if result.returncode not in (0, 10):
+        raise ValueError('could not inspect volume: ' + volume)
+    return result.returncode == 0
+
+
+def backup(state, backup_id, key, release, project="hawk-suite"):
     """Use the currently running images to back up the pre-migration schema."""
     dest = state / 'backups'
     dest.mkdir(mode=0o700, exist_ok=True)
@@ -113,7 +125,10 @@ def backup(state, backup_id, key, project="hawk-suite"):
                 volume = app.replace('-', '_') + '_data'
                 orphaned = output(['docker', 'volume', 'ls', '--filter', 'label=com.docker.compose.project=' + project,
                                    '--filter', 'label=com.docker.compose.volume=' + volume, '--format', '{{.Name}}'])
-                if orphaned:
+                # Validating Caddy above makes Compose create every app's volume,
+                # so a new app has an empty one by now. Only data needs a snapshot.
+                if orphaned and not all(volume_is_empty(name, image(app, release['apps'][app]))
+                                        for name in orphaned.splitlines()):
                     raise ValueError('existing volume without its prior container; arrange a snapshot before deployment: ' + app)
                 continue  # A fresh install has no prior state.
             if len(ids) != 1:
@@ -237,7 +252,7 @@ def main(stack, target, request):
         else:
             run(['docker', 'run', '--rm', '-e', 'DOMAIN=' + values['DOMAIN'], '-v', str(target / 'Caddyfile') + ':/etc/caddy/Caddyfile:ro',
                  'caddy:2-alpine', 'caddy', 'validate', '--config', '/etc/caddy/Caddyfile', '--adapter', 'caddyfile'])
-        saved = backup(state, release_id, values['BACKUP_ENCRYPTION_KEY'])
+        saved = backup(state, release_id, values['BACKUP_ENCRYPTION_KEY'], release)
         # Applying migrations is the point after which image-only recovery may
         # be unsafe. Do not silently restore a database or restart an older image.
         applied = True

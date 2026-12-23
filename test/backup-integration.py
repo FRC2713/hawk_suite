@@ -13,6 +13,8 @@ import time
 import uuid
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'scripts'))
+from unittest.mock import patch
+import deploy
 from deploy import backup
 from release import STATEFUL_APPS, image, validate
 
@@ -52,7 +54,7 @@ try:
             raise RuntimeError('fixture container did not become healthy: ' + app)
     with tempfile.TemporaryDirectory() as scratch:
         state = Path(scratch)
-        archive = backup(state, 'integration', key, project=project)
+        archive = backup(state, 'integration', key, release, project=project)
         restore = [sys.executable, str(root / 'scripts/restore-backup.py'), archive, str(state / 'recovered')]
         subprocess.run(restore, check=True, env=dict(os.environ, BACKUP_ENCRYPTION_KEY=key))
         import sqlite3
@@ -69,7 +71,28 @@ try:
         result = subprocess.run([*restore[:-1], str(rejected)], env=dict(os.environ, BACKUP_ENCRYPTION_KEY=key),
                                 stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
         assert result.returncode != 0 and not rejected.exists()
-    print('SQLite snapshots, uploads, encryption, integrity and tamper rejection passed.')
+    # A new app's volume exists, empty, before its container. That is no reason to
+    # stop, but a volume with data and no container is.
+    orphan = project + '-orphan'
+    volume = orphan + '_hawk_cad_data'
+    subprocess.run(['docker', 'volume', 'create', '--label', 'com.docker.compose.project=' + orphan,
+                    '--label', 'com.docker.compose.volume=hawk_cad_data', volume], check=True, stdout=subprocess.DEVNULL)
+    try:
+        ref = os.environ.get('HAWK_CAD_TEST_IMAGE') or image('hawk-cad', release['apps']['hawk-cad'])
+        with tempfile.TemporaryDirectory() as scratch, patch.object(deploy, 'image', return_value=ref):
+            assert backup(Path(scratch), 'orphan', key, release, project=orphan) is None
+            # The app itself must still be able to write there afterwards.
+            subprocess.run(['docker', 'run', '--rm', '--network', 'none', '-v', volume + ':/data', '--entrypoint', 'node', ref,
+                            '-e', 'require("node:fs").writeFileSync("/data/app.db", "data")'], check=True)
+            try:
+                backup(Path(scratch), 'orphan', key, release, project=orphan)
+            except ValueError as error:
+                assert 'existing volume without its prior container' in str(error)
+            else:
+                raise AssertionError('a volume with data and no container was ignored')
+    finally:
+        subprocess.run(['docker', 'volume', 'rm', '-f', volume], stdout=subprocess.DEVNULL)
+    print('SQLite snapshots, new volumes, uploads, encryption, integrity and tamper rejection passed.')
 finally:
     for cid in containers:
         subprocess.run(['docker', 'rm', '-fv', cid], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
