@@ -12,7 +12,7 @@ import sys
 import tarfile
 import tempfile
 from datetime import datetime, timezone
-from release import APPS, LOG_LINK, LOG_LINK_IMAGE, STATEFUL_APPS, image, sidecar_image, validate, auth_image
+from release import APPS, APP_DB, LOG_LINK, LOG_LINK_IMAGE, STATEFUL_APPS, image, sidecar_image, validate, auth_image
 from auth_config import prepare as prepare_auth, prepare_link
 from backup_auth import backup_tag
 
@@ -117,7 +117,19 @@ def check_containers(compose, release, authenticated, link=False):
                 raise ValueError('wrong image running: ' + app)
 
 
-def backup(state, backup_id, key, project="hawk-suite"):
+def volume_is_empty(volume, ref):
+    """Look inside a volume without changing it. Anything unexpected raises."""
+    result = subprocess.run(
+        ['docker', 'run', '--rm', '--network', 'none', '--user', '0', '--entrypoint', 'node',
+         '--mount', f'type=volume,src={volume},dst=/probe,readonly,volume-nocopy', ref,
+         '-e', 'process.exit(require("node:fs").readdirSync("/probe").length ? 10 : 0)'],
+        stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    if result.returncode not in (0, 10):
+        raise ValueError('could not inspect volume: ' + volume)
+    return result.returncode == 0
+
+
+def backup(state, backup_id, key, release, project="hawk-suite"):
     """Use the currently running images to back up the pre-migration schema."""
     dest = state / 'backups'
     dest.mkdir(mode=0o700, exist_ok=True)
@@ -131,7 +143,10 @@ def backup(state, backup_id, key, project="hawk-suite"):
                 volume = app.replace('-', '_') + '_data'
                 orphaned = output(['docker', 'volume', 'ls', '--filter', 'label=com.docker.compose.project=' + project,
                                    '--filter', 'label=com.docker.compose.volume=' + volume, '--format', '{{.Name}}'])
-                if orphaned:
+                # Validating Caddy above makes Compose create every app's volume,
+                # so a new app has an empty one by now. Only data needs a snapshot.
+                if orphaned and not all(volume_is_empty(name, image(app, release['apps'][app]))
+                                        for name in orphaned.splitlines()):
                     raise ValueError('existing volume without its prior container; arrange a snapshot before deployment: ' + app)
                 continue  # A fresh install has no prior state.
             if len(ids) != 1:
@@ -142,7 +157,7 @@ def backup(state, backup_id, key, project="hawk-suite"):
             module = './.output/server/node_modules/better-sqlite3,better-sqlite3' if app == 'hawk-shop' else 'better-sqlite3'
             # Open read-only: never initialize migrations in the old application.
             script = "let D;for(const m of process.argv[1].split(',')){try{D=require(m);break}catch{}}const d=new D('/data/'+process.argv[2]+'.db',{readonly:true,fileMustExist:true});d.backup(process.argv[3]).then(()=>d.close()).catch(()=>process.exit(1));"
-            run(['docker', 'exec', cid, 'node', '-e', script, module, 'app' if app == 'hawk-eye' else app, target], stdout=subprocess.DEVNULL)
+            run(['docker', 'exec', cid, 'node', '-e', script, module, 'app' if app in APP_DB else app, target], stdout=subprocess.DEVNULL)
             try:
                 run(['docker', 'cp', cid + ':' + target, str(scratch / (app + '.db'))], stdout=subprocess.DEVNULL)
                 if app == 'hawk-shop':
@@ -263,7 +278,7 @@ def main(stack, target, request):
         else:
             run(['docker', 'run', '--rm', '-e', 'DOMAIN=' + values['DOMAIN'], '-v', str(target / 'Caddyfile') + ':/etc/caddy/Caddyfile:ro',
                  'caddy:2-alpine', 'caddy', 'validate', '--config', '/etc/caddy/Caddyfile', '--adapter', 'caddyfile'])
-        saved = backup(state, release_id, values['BACKUP_ENCRYPTION_KEY'])
+        saved = backup(state, release_id, values['BACKUP_ENCRYPTION_KEY'], release)
         # Applying migrations is the point after which image-only recovery may
         # be unsafe. Do not silently restore a database or restart an older image.
         applied = True

@@ -1,6 +1,6 @@
 name: Publish app image
 
-# Shared by hawk-shop, hawk-mod, hawk-bot, hawk-eye and hawk-learn
+# Shared by hawk-shop, hawk-mod, hawk-bot, hawk-eye, hawk-cad and hawk-learn
 # (FRC2713/software_training). Each app calls it twice so the slow part can
 # overlap its own CI:
 #

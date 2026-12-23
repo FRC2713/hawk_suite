@@ -11,11 +11,11 @@ services = resolved['services']
 link = services['hawk-log-server-link']
 
 # Caddy gains the logs network and keeps its own; the link shares it with nothing else.
-assert set(services['caddy']['networks']) == {'shop', 'mod', 'bot', 'eye', 'learn', 'logs'}
+assert set(services['caddy']['networks']) == {'shop', 'mod', 'bot', 'eye', 'learn', 'cad', 'logs'}
 assert set(link['networks']) == {'logs'}
 assert {name for name, config in services.items() if 'logs' in config.get('networks', {})} == {'caddy', 'hawk-log-server-link'}
 
-# Only WireGuard is published; Caddy reaches 8750 over the private network.
+# Only WireGuard is published; Caddy reaches 8750 and 9494 over the private network.
 assert [(port['target'], port['published'], port['protocol']) for port in link['ports']] == [(51820, '51820', 'udp')]
 assert link['image'] == LOG_LINK_IMAGE
 assert link['cap_add'] == ['NET_ADMIN'] and link['cap_drop'] == ['ALL']

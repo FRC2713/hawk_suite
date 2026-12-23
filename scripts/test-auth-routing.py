@@ -5,6 +5,7 @@ Requires Docker and Python cryptography. No real credentials or production DNS.
 Only TLS termination and the provider metadata URL differ from production.
 """
 import base64
+import gzip
 import http.client
 import json
 from pathlib import Path
@@ -42,36 +43,45 @@ def main():
             serialization.PublicFormat.SubjectPublicKeyInfo))
         config = (ROOT/'config/authentication/Caddyfile.template').read_text()
         for a, b in {'__DOMAIN__':'suite.test', '__CLIENT_ID__':'123.456',
-                     '__CLIENT_SECRET__':'a'*32, '__TEAM_ID__':'TAPPROVED',
-                     'hawk-log-server-link:8750':'hawk-log-server:3000'}.items():
+                     '__CLIENT_SECRET__':'a'*32, '__TEAM_ID__':'TAPPROVED'}.items():
             config = config.replace(a, b)
         config = config.replace('admin localhost:2019', 'admin localhost:2019\n auto_https off')
         config = config.replace('metadata_url https://slack.com/.well-known/openid-configuration',
                                 'metadata_url http://provider:8080/.well-known/openid-configuration')
-        for host in ('apps','shop','mod','bot','scout','learn','logs'):
+        for host in ('apps','shop','mod','bot','scout','learn','cad','logs'):
             config = config.replace(host+'.suite.test {', 'http://'+host+'.suite.test:8080 {')
         (directory/'Caddyfile').write_text(config)
         (directory/'Caddyfile.maintenance').write_text((ROOT/'config/authentication/Caddyfile.maintenance').read_text().replace('__DOMAIN__','suite.test'))
         for template in ('login.template', 'portal.template'):
             (directory/template).write_bytes((ROOT/'config/authentication'/template).read_bytes())
         (directory/'backend.py').write_text('''from http.server import BaseHTTPRequestHandler, HTTPServer
-import json
+import json, threading
 class Handler(BaseHTTPRequestHandler):
  def log_message(self, *args): pass
  def do_GET(self):
-  self.send_response(200); self.end_headers()
+  if self.server.server_port in (8750, 9494):
+   is_quack = self.path.partition('?')[0] == '/quack'
+   if is_quack != (self.server.server_port == 9494):
+    self.send_error(400); return
+  self.send_response(200)
+  if 'X-Fixture-Large' in self.headers:
+   self.send_header('Content-Type', 'text/html; charset=utf-8'); self.end_headers()
+   self.wfile.write(b'<p>row</p>' * 1000); return
+  self.end_headers()
   self.wfile.write(json.dumps(dict(self.headers)).encode())
  do_POST = do_GET
- do_PUT = do_GET
  do_HEAD = do_GET
  do_DELETE = do_GET
+ do_PUT = do_GET
+for port in (8750, 9494):
+ threading.Thread(target=HTTPServer(('0.0.0.0',port), Handler).serve_forever, daemon=True).start()
 HTTPServer(('0.0.0.0',3000), Handler).serve_forever()
 ''')
         docker('network', 'create', name)
         try:
             for suffix, args in [
                 ('provider', ['--network-alias','provider','hawk-auth-oidc-fixture:local']),
-                ('backend', sum((['--network-alias', app] for app in ('hawk-eye','hawk-shop','hawk-mod','hawk-bot','hawk-learn','hawk-log-server')), []) +
+                ('backend', sum((['--network-alias', app] for app in ('hawk-eye','hawk-shop','hawk-mod','hawk-bot','hawk-learn','hawk-cad','hawk-log-server-link')), []) +
                  ['-v',str(directory)+':/fixture:ro','python:3.14-alpine','python','/fixture/backend.py']),
                 ('gateway', ['-p','127.0.0.1::8080','-v',str(directory)+':/etc/hawk-auth:ro',
                  '-v',str(ROOT/'config/authentication/assets')+':/srv/auth-assets:ro',
@@ -114,7 +124,7 @@ HTTPServer(('0.0.0.0',3000), Handler).serve_forever()
             check(True,'maintenance configuration validates')
             valid = token()
             signed = {'Cookie':'AUTHP_ACCESS_TOKEN='+valid}
-            for host in ('mod','bot','scout','shop','learn'):
+            for host in ('mod','bot','scout','shop','learn','cad'):
                 for value in (None, 'invalid', token(exp=int(time.time())-120), token(aud='wrong'), token(roles=['admin'])):
                     status, location, body = request(host, headers={} if value is None else {'Cookie':'AUTHP_ACCESS_TOKEN='+value})
                     check(status in (302,303,307,401,403), host+' rejects missing/invalid claims')
@@ -150,7 +160,7 @@ HTTPServer(('0.0.0.0',3000), Handler).serve_forever()
                         'X-Hawk-Slack-Team': 'TAPPROVED', 'X-Hawk-Slack-User': 'UTEST',
                         'X-Token-User-Roles': 'suite/member'}
             forged = {key: 'forged' for key in [*identity, 'X-Token-User-Name', 'X-Token-User-Email']}
-            for host in ('mod', 'bot', 'scout', 'shop', 'learn'):
+            for host in ('mod', 'bot', 'scout', 'shop', 'learn', 'cad'):
                 check(request(host, headers=forged)[0] != 200, host+' rejects forged identity without session')
                 status, _, body = request(host, headers={**forged, 'Cookie': 'AUTHP_ACCESS_TOKEN='+valid})
                 received = {k.lower(): v for k, v in json.loads(body).items()}
@@ -165,10 +175,27 @@ HTTPServer(('0.0.0.0',3000), Handler).serve_forever()
             received = {k.lower(): v for k,v in json.loads(body).items()}
             check(status == 200 and received.get('x-hawk-slack-user') == 'UTEST'
                   and 'x-token-user-email' not in received, 'duplicate mixed-case headers cannot survive')
-            for host, path in [('shop','/api/health'), ('shop','/health'), ('scout','/health'), ('bot','/health'), ('learn','/health'), ('mod','/slack/oauth_redirect')]:
+            for host, path in [('shop','/api/health'), ('shop','/health'), ('scout','/health'), ('bot','/health'), ('learn','/health'), ('cad','/health'), ('mod','/slack/oauth_redirect')]:
                 status, _, body = request(host, path, headers=forged)
                 received = {k.lower(): v for k,v in json.loads(body).items()}
                 check(status == 200 and not any(k.lower() in received for k in forged), host+' clears identity on bypass')
+            def encoding(path, method='GET', accept='gzip'):
+                connection = http.client.HTTPConnection('127.0.0.1', port, timeout=3)
+                try:
+                    connection.request(method, path, headers={'Host':'scout.suite.test:8080', **signed,
+                                       'X-Fixture-Large':'1', 'Accept-Encoding':accept})
+                    response = connection.getresponse()
+                    body = response.read()
+                    return response.status, response.getheader('Content-Encoding'), body
+                finally:
+                    connection.close()
+            for path in ('/', '/events/2026necmp/', '/_astro/app.js', '/picklist/'):
+                status, coding, body = encoding(path)
+                check(status == 200 and coding == 'gzip' and gzip.decompress(body) == b'<p>row</p>' * 1000,
+                      'Eye compresses '+path)
+                check(encoding(path, accept='identity')[:2] == (200, None), 'Eye honors identity for '+path)
+            for path, method in (('/mcp','POST'), ('/oauth/token','POST'), ('/.well-known/oauth-authorization-server','GET')):
+                check(encoding(path, method)[:2] == (200, None), 'Eye leaves '+path+' uncompressed')
             for host in ('mod','bot'):
                 for path, method in [('/slack/events','POST'),('/slack/oauth_redirect','GET'),('/health','GET')]:
                     check(request(host,path,method)[0] == 200,host+' forwards exact '+method+' '+path)
@@ -369,6 +396,46 @@ HTTPServer(('0.0.0.0',3000), Handler).serve_forever()
                                  ('/oauth/connections/revoke','POST')]:
                 check(request('scout',path,method,signed)[0] == 503,
                       'Eye keeps '+method+' '+path+' blocked')
+            # Hawk CAD (docs/hawk-cad.md). Everything needs a member except health
+            # and the routes agents call, which never see a cookie or identity.
+            gated = (302,303,307,401,403)
+            hostile = {**forged, 'Cookie': 'AUTHP_ACCESS_TOKEN='+valid, 'Authorization': 'Bearer hck_at_client'}
+            download, upload = '/download/hck_dl_'+'a'*43, '/upload/hck_ul_'+'B-_9'*10+'abc'
+            for path, method in [('/health','GET'), ('/.well-known/oauth-protected-resource','GET'),
+                                 ('/.well-known/oauth-protected-resource/mcp','GET'),
+                                 ('/.well-known/oauth-authorization-server','GET'),
+                                 ('/oauth/register','POST'), ('/oauth/token','POST'), ('/oauth/revoke','POST'),
+                                 ('/mcp','POST'), ('/mcp','GET'), ('/mcp','DELETE'),
+                                 (download,'GET'), (upload,'PUT')]:
+                check(request('cad',path,method)[0] == 200, 'CAD forwards anonymous '+method+' '+path)
+                status, _, body = request('cad',path,method,hostile)
+                received = headers_of(body) if status == 200 else {}
+                check(status == 200 and 'cookie' not in received and 'x-hawk-identity' not in received
+                      and not any(k.lower() in received for k in forged),
+                      'CAD agent route gets no cookie or identity '+method+' '+path)
+                check(received.get('authorization') == ('Bearer hck_at_client' if path == '/mcp' else None),
+                      'CAD passes a bearer token only to /mcp '+method+' '+path)
+            for path, method in [('/','GET'), ('/connect','GET'), ('/models/new','GET'), ('/models/1','GET'),
+                                 ('/models/1/file','GET'), ('/models/1/file','PUT'), ('/api/models?fileName=a.step','POST'),
+                                 ('/models/1?_action=deleteModel','POST'), ('/_actions/deleteModel','POST'),
+                                 ('/oauth/authorize?client_id=x','GET'), ('/oauth/connections','GET'),
+                                 ('/oauth/authorize?_action=approveMcpClient','POST'),
+                                 # Near misses of the agent routes. Astro runs ?_action= on any of them.
+                                 ('/oauth/token?_action=deleteModel','POST'), ('/mcp?_action=deleteModel','POST'),
+                                 (upload+'?_action=deleteModel','PUT'), (download+'?x=1','GET'),
+                                 ('/oauth/token','GET'), ('/oauth/token/','POST'), ('/mcp/','POST'), ('/mcp','PUT'),
+                                 (download,'PUT'), (download,'POST'), (upload,'GET'), (upload,'POST'),
+                                 (download+'a','GET'), (download+'/x','GET'), ('/download/x','GET'),
+                                 ('/download/hck_ul_'+'a'*43,'GET'), ('/upload/x','PUT'), ('/health','POST'),
+                                 ('/.well-known/openid-configuration','GET')]:
+                check(request('cad',path,method,forged)[0] in gated, 'CAD gates anonymous '+method+' '+path)
+                check(request('cad',path,method,{'Authorization': 'Bearer hck_at_client'})[0] in gated,
+                      'CAD refuses an agent token as a session '+method+' '+path)
+                status, _, body = request('cad',path,method,{**forged, **signed})
+                received = headers_of(body) if status == 200 else {}
+                check(status == 200 and 'authorization' not in received
+                      and all(received.get(k.lower()) == v for k, v in identity.items()),
+                      'CAD gets the verified member '+method+' '+path)
             # The console and its sign-in pages always use a Suite session.
             for path in ('/', '/tokens', '/oauth/authorize?client_id=x', '/console.css',
                          '/console.js', '/logs.js', '/preview.mjs'):
@@ -403,7 +470,9 @@ HTTPServer(('0.0.0.0',3000), Handler).serve_forever()
                 received = {k.lower() for k in json.loads(body)}
                 check(status == 200 and 'cookie' not in received and not any(k.lower() in received for k in forged),
                       'Logs accepts Quack protocol requests without forwarding a browser identity')
-            check(request('logs', '/quack/extra', 'POST')[0] == 404, 'Logs requires the exact Quack path')
+            check(request('logs', '/quack?test=1', 'POST')[0] == 200, 'Quack accepts a query string')
+            for path in ('/quack/extra', '/quack/', '/%71uack', '//quack', '/QUACK', '/x/../quack'):
+                check(request('logs', path, 'POST')[0] == 404, 'Logs rejects noncanonical Quack path '+path)
             endpoints = [(path,'POST') for path in (*shared, '/quack', '/align', '/manifest', '/receive', '/mcp',
                                                      '/oauth/token', '/oauth/register')]
             endpoints += [(path,'GET') for path in ('/health', '/.well-known/oauth-protected-resource',

@@ -39,6 +39,8 @@ jobs:
           HAWK_EYE_TBA_API_KEY=ci-tba
           HAWK_EYE_MATCH13_API_KEY=ci-match13
           HAWK_EYE_MATCH13_ACCOUNT=ci-account
+          HAWK_CAD_GOOGLE_DRIVE_FOLDER_ID=ci-drive-folder
+          HAWK_CAD_GOOGLE_SERVICE_ACCOUNT_KEY_BASE64=cad-google
           EOF
           docker compose --env-file /tmp/fixture.env --env-file /tmp/release.env config --format json > /tmp/resolved.json
           python3 test/check_compose.py /tmp/resolved.json

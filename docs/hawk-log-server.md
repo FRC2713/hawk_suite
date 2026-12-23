@@ -8,7 +8,8 @@ container, the Linode's end of a WireGuard tunnel that the server at home dials
 into. Hawk Log Server's `deploy/README.md` covers the container, backups and settings.
 
 ```
-Caddy â”€â–¶ hawk-log-server-link:8750 â”€â–¶ WireGuard 10.88.0.1 â—€â”€ dials in â”€ 10.88.0.2 nginx :8750
+Caddy -> hawk-log-server-link -> WireGuard -> 10.88.0.2:8750 (HTTP and MCP)
+                                           -> 10.88.0.2:9494 (Quack)
 ```
 
 ## Routing
@@ -22,9 +23,8 @@ Caddy â”€â–¶ hawk-log-server-link:8750 â”€â–¶ WireGuard 10.88.
 | POST /quack | Caddy removes cookies and identity headers. Quack checks the personal token supplied by DuckDB. |
 | Everything else, including `/v1/*` | 404 |
 
-On the log server host, nginx accepts traffic from the Suite peer at
-`10.88.0.2:8750` and routes only POST `/quack` to loopback port 9494.
-All other allowed paths go to the HTTP server on loopback port 8787.
+Caddy matches the original request URI and routes only `POST /quack` to TCP 9494.
+The other allowed routes use TCP 8750. Both ports are private to the link.
 DuckDB clients connect to `quack:logs.<domain>:443` over TLS.
 A laptop sends logs to the HTTPS origin with a personal token through the
 manifest and receive endpoints.
@@ -42,8 +42,8 @@ so a server that's down at home doesn't fail a deploy.
 brings up WireGuard with `wg-quick`, pinned by digest in `scripts/release.py`.
 Deploy writes its `wg0.conf` next to the gateway's config, and only this
 container mounts it. The config listens on UDP 51820 (published on the host) and
-forwards TCP 8750 from the `logs` network, which only Caddy shares, to
-`10.88.0.2:8750`. Nothing arriving over the tunnel is forwarded or accepted, so
+forwards TCP 8750 and 9494 from the `logs` network, which only Caddy shares, to
+the same ports on `10.88.0.2`. Nothing arriving over the tunnel is forwarded or accepted, so
 the server at home can't reach the suite. It runs read-only with only
 `NET_ADMIN`, and it's healthy once the tunnel is up.
 
@@ -75,11 +75,15 @@ over a real tunnel on every change.
 2. Run `sudo hawk-log-server-link` there and add the two values it prints.
 3. If the Linode has a Cloud Firewall, allow UDP 51820 in. Docker opens it on the
    host itself.
-4. Run Deploy.
+4. Verify both server listeners and firewall rules on the home host. The
+   server release must support direct WireGuard listeners. Follow the server
+   deployment guide to update a previously configured tunnel without changing keys.
+5. Run Deploy from main. Verify a recent handshake, log in at the public
+   hostname and test a DuckDB connection with a personal token.
 
 ## Trust
 
-The link forwards only port 8750 to the server, and the server's side of the
-tunnel accepts only port 8750 from it. Hawk Log Server checks the suite's signed session
+The home server accepts only TCP 8750 and 9494 from the gateway.
+Hawk Log Server checks the suite's signed session
 cookie and its own bearer tokens itself, so Caddy's routing decides what's
 reachable, not who is allowed.

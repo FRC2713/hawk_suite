@@ -29,6 +29,7 @@
 			trust login redirect uri domain exact mod.__DOMAIN__ path prefix /
 			trust login redirect uri domain exact bot.__DOMAIN__ path prefix /
 			trust login redirect uri domain exact learn.__DOMAIN__ path prefix /
+			trust login redirect uri domain exact cad.__DOMAIN__ path prefix /
 			# hawk-log-server begin
 			trust login redirect uri domain exact logs.__DOMAIN__ path prefix /
 			# hawk-log-server end
@@ -122,6 +123,9 @@ apps.__DOMAIN__ {
 (eye-proxy) {
     # Cookies pass through, like Mod and Bot: Hawk Eye verifies the signed
     # AUTHP_ACCESS_TOKEN session itself and reads its own app cookies.
+    # Event pages are large tables and Eye sends them uncompressed. The public
+    # OAuth and MCP proxies below stay uncompressed.
+    encode zstd gzip
     reverse_proxy hawk-eye:3000 {
         header_up -Authorization
         header_up -X-Hawk-Identity
@@ -445,6 +449,84 @@ learn.__DOMAIN__ {
         }
     }
 }
+# Hawk CAD (docs/hawk-cad.md). Its app decides access again in
+# src/server/access.ts, so a route missing here fails closed there too.
+(cad-proxy) {
+    reverse_proxy hawk-cad:3000 {
+        header_up -Authorization
+        header_up -X-Hawk-Identity
+    }
+}
+# Agent routes never see a Suite cookie, so a browser session cannot stand in
+# for an agent's own credential.
+(cad-agent-proxy) {
+    reverse_proxy hawk-cad:3000 {
+        header_up -Authorization
+        header_up -Cookie
+        header_up -X-Hawk-Identity
+    }
+}
+(cad-mcp-proxy) {
+    reverse_proxy hawk-cad:3000 {
+        header_up -Cookie
+        header_up -X-Hawk-Identity
+    }
+}
+cad.__DOMAIN__ {
+    route {
+        import clear-suite-identity
+        @cadPublic {
+            method GET HEAD
+            path /health /.well-known/oauth-protected-resource /.well-known/oauth-protected-resource/mcp /.well-known/oauth-authorization-server
+        }
+        route @cadPublic {
+            import cad-agent-proxy
+        }
+        @cadOAuth {
+            method POST
+            path /oauth/register /oauth/token /oauth/revoke
+            expression {http.request.uri.query} == ''
+        }
+        route @cadOAuth {
+            import cad-agent-proxy
+        }
+        # Stateless Streamable HTTP. The client's bearer token is the only
+        # credential. The app answers GET and DELETE with 405.
+        @cadMcp {
+            method POST GET DELETE
+            path /mcp
+            expression {http.request.uri.query} == ''
+        }
+        route @cadMcp {
+            import cad-mcp-proxy
+        }
+        # Links the app gives an agent. Each holds a secret for one model, and
+        # works for an hour while the member keeps the agent connected.
+        @cadDownload {
+            method GET
+            path_regexp cadDownload ^/download/hck_dl_[A-Za-z0-9_-]{43}$
+            expression {http.request.uri.query} == ''
+        }
+        route @cadDownload {
+            import cad-agent-proxy
+        }
+        @cadUpload {
+            method PUT
+            path_regexp cadUpload ^/upload/hck_ul_[A-Za-z0-9_-]{43}$
+            expression {http.request.uri.query} == ''
+        }
+        route @cadUpload {
+            import cad-agent-proxy
+        }
+        route {
+            authorize with suite
+            import cad-proxy
+        }
+    }
+    handle_errors {
+        respond "Hawk CAD is temporarily unavailable." 503
+    }
+}
 # hawk-log-server begin
 # Hawk Log Server runs on its own machine, reached through the hawk-log-server-link
 # container's WireGuard tunnel (docs/hawk-log-server.md).
@@ -483,10 +565,14 @@ logs.__DOMAIN__ {
         # DuckDB carries credentials in its protocol, independent of Suite cookies.
         @logsQuack {
             method POST
-            path /quack
+            # Match the original path before Caddy normalizes escapes and slashes.
+            expression `{http.request.orig_uri}.matches('^/quack([?].*)?$')`
         }
         route @logsQuack {
-            import logs-api-proxy
+            reverse_proxy hawk-log-server-link:9494 {
+                header_up -Cookie
+                header_up -X-Hawk-Identity
+            }
         }
         # Never allow an invalid token to fall back to a browser session.
         @logsApi path /health /logs /catalog /metadata /reprocess /query /build-query /push /align /manifest /receive /mcp /oauth/token /oauth/register /.well-known/oauth-protected-resource /.well-known/oauth-protected-resource/mcp /.well-known/oauth-authorization-server

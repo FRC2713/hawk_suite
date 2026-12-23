@@ -6,7 +6,7 @@ from urllib.parse import urlsplit
 
 
 def verify(domain, logs=False):
-    targets = [(app, '/') for app in ('shop', 'mod', 'bot', 'scout', 'learn')]
+    targets = [(app, '/') for app in ('shop', 'mod', 'bot', 'scout', 'learn', 'cad')]
     if logs:
         targets.extend([('logs', '/'), ('logs', '/tokens')])
     for app, path in targets:

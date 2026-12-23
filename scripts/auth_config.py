@@ -21,15 +21,17 @@ LOG_SERVER_BLOCK = re.compile(r'^[ \t]*# hawk-log-server begin\n.*?^[ \t]*# hawk
 
 
 # The Linode's end of the link to Hawk Log Server (10.88.0.2): forward TCP
-# 8750 arriving from Caddy to it, and forward or accept nothing from the tunnel.
+# 8750 and 9494 arriving from Caddy to it, and forward or accept nothing from the tunnel.
 LINK_CONFIG = """[Interface]
 Address = 10.88.0.1/32
 ListenPort = 51820
 PrivateKey = {private}
 PostUp = iptables -t nat -A PREROUTING ! -i %i -p tcp --dport 8750 -j DNAT --to-destination 10.88.0.2:8750
+PostUp = iptables -t nat -A PREROUTING ! -i %i -p tcp --dport 9494 -j DNAT --to-destination 10.88.0.2:9494
 PostUp = iptables -t nat -A POSTROUTING -o %i -j MASQUERADE
 PostUp = iptables -P FORWARD DROP
 PostUp = iptables -A FORWARD ! -i %i -o %i -p tcp -d 10.88.0.2 --dport 8750 -j ACCEPT
+PostUp = iptables -A FORWARD ! -i %i -o %i -p tcp -d 10.88.0.2 --dport 9494 -j ACCEPT
 PostUp = iptables -A FORWARD -i %i -m conntrack --ctstate ESTABLISHED,RELATED -j ACCEPT
 PostUp = iptables -A INPUT -i %i -j DROP
 

@@ -5,8 +5,10 @@ import json
 import re
 from pathlib import Path
 
-APPS = ('hawk-shop', 'hawk-mod', 'hawk-bot', 'hawk-eye', 'hawk-learn')
-STATEFUL_APPS = ('hawk-shop', 'hawk-mod', 'hawk-bot', 'hawk-eye')
+APPS = ('hawk-shop', 'hawk-mod', 'hawk-bot', 'hawk-eye', 'hawk-learn', 'hawk-cad')
+STATEFUL_APPS = ('hawk-shop', 'hawk-mod', 'hawk-bot', 'hawk-eye', 'hawk-cad')
+# Apps whose database is /data/app.db. The others name it after themselves.
+APP_DB = ('hawk-eye', 'hawk-cad')
 SIDECARS = {'hawk-learn-runner': 'hawk-learn'}
 # The WireGuard link to Hawk Log Server, deployed only while HAWK_LOG_WG_PEER
 # is set (docs/hawk-log-server.md). A third-party image, wg-quick under OpenRC, pinned

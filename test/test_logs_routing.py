@@ -62,9 +62,12 @@ class LogsGatewayTests(unittest.TestCase):
         shared = '/logs /catalog /metadata /reprocess /query /build-query /push'.split()
         self.assertEqual(browser.split('path ', 1)[1].splitlines()[0].split(), shared)
         quack = config.split('@logsQuack {', 1)[1].split('}', 1)[0]
-        self.assertEqual(quack.split(), ['method', 'POST', 'path', '/quack'])
+        self.assertIn('method POST', quack)
+        self.assertEqual(config.count('reverse_proxy hawk-log-server-link:9494'), 1)
         route = config.split('route @logsQuack {', 1)[1].split('}', 1)[0]
-        self.assertEqual(route.strip(), 'import logs-api-proxy')
+        self.assertIn('reverse_proxy hawk-log-server-link:9494', route)
+        self.assertIn('header_up -Cookie', route)
+        self.assertIn('header_up -X-Hawk-Identity', route)
         api = config.split('@logsApi path ', 1)[1].splitlines()[0].split()
         self.assertEqual(set(api), set(shared + [
             '/health', '/align', '/manifest', '/receive', '/mcp', '/oauth/token', '/oauth/register',
@@ -122,7 +125,9 @@ class LogsDeployTests(unittest.TestCase):
         self.assertNotIn(PRIVATE, result['env'])
         self.assertIn('PrivateKey = ' + PRIVATE + '\n', result['wireguard'])
         self.assertIn('[Peer]\nPublicKey = ' + PEER + '\nAllowedIPs = 10.88.0.2/32\n', result['wireguard'])
-        self.assertIn('--to-destination 10.88.0.2:8750\n', result['wireguard'])
+        for port in (8750, 9494):
+            self.assertIn(f'--dport {port} -j DNAT --to-destination 10.88.0.2:{port}\n', result['wireguard'])
+            self.assertIn(f'-d 10.88.0.2 --dport {port} -j ACCEPT\n', result['wireguard'])
 
     def test_no_peer_leaves_the_link_and_logs_out(self):
         for env in ({}, {'HAWK_LOG_WG_PEER': ''}):

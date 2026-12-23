@@ -1,6 +1,6 @@
 # Added after the authentication overlay only while HAWK_LOG_WG_PEER is set:
 # the WireGuard link to Hawk Log Server at home (docs/hawk-log-server.md). Caddy
-# reaches the server at hawk-log-server-link:8750 on a network shared with nothing else.
+# reaches HTTP (8750) and Quack (9494) on a network shared with nothing else.
 services:
   caddy:
     networks: [logs]

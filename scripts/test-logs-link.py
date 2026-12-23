@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Test the pinned hawk-log-server-link image, configured as deploy.py configures it,
 against a stand-in Hawk Log Server at the other end of a real WireGuard tunnel:
-TCP 8750 is forwarded, other ports aren't, and the server can't reach anything on
+TCP 8750 and 9494 are forwarded, other ports aren't, and the server can't reach anything on
 the suite's network through the link."""
 import subprocess
 import sys
@@ -84,14 +84,16 @@ exec sleep 2147483647'''
         docker('run', '-d', '--name', home, '--network', network, '--cap-add', 'NET_ADMIN',
                '-e', 'KEY=' + home_private, '-e', 'PEER=' + link_public, '-e', 'SIBLING=' + sibling_ip,
                '--entrypoint', 'sh', IMAGE, '-c', script)
-        for port in ('8750', '9000'):
+        for port in ('8750', '9494', '9000'):
             docker('run', '-d', '--name', f'{home}-{port}', '--network', 'container:' + home, SERVER,
                    'sh', '-c', f'mkdir /www && echo port-{port} > /www/health && exec python -m http.server {port} -d /www')
 
         until(lambda: health() == 'healthy', 60, 'link reports healthy')
         print('  ok   link reports healthy')
-        until(lambda: fetch('http://link:8750/health') == 'port-8750', 60, 'TCP 8750 reaches the server over WireGuard')
-        print('  ok   TCP 8750 reaches the server over WireGuard')
+        for port in (8750, 9494):
+            message = f'TCP {port} reaches the matching server port over WireGuard'
+            until(lambda: fetch(f'http://link:{port}/health') == f'port-{port}', 60, message)
+            print('  ok   ' + message)
         assert fetch('http://link:9000/health') is None, 'other ports must not be forwarded'
         print('  ok   other ports are not forwarded')
         assert fetch(f'http://{sibling_ip}:8080/') is not None, 'sibling must answer on the suite network'
@@ -108,7 +110,7 @@ exec sleep 2147483647'''
             print(logs.stdout + logs.stderr, file=sys.stderr)
         raise
     finally:
-        for name in (f'{home}-8750', f'{home}-9000', home, link, sibling):
+        for name in (f'{home}-8750', f'{home}-9494', f'{home}-9000', home, link, sibling):
             docker('rm', '-f', '-v', name, check=False)
         docker('network', 'rm', network, check=False)
         temp.cleanup()
