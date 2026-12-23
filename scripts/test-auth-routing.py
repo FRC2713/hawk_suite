@@ -5,6 +5,7 @@ Requires Docker and Python cryptography. No real credentials or production DNS.
 Only TLS termination and the provider metadata URL differ from production.
 """
 import base64
+import gzip
 import http.client
 import json
 from pathlib import Path
@@ -58,7 +59,11 @@ import json
 class Handler(BaseHTTPRequestHandler):
  def log_message(self, *args): pass
  def do_GET(self):
-  self.send_response(200); self.end_headers()
+  self.send_response(200)
+  if 'X-Fixture-Large' in self.headers:
+   self.send_header('Content-Type', 'text/html; charset=utf-8'); self.end_headers()
+   self.wfile.write(b'<p>row</p>' * 1000); return
+  self.end_headers()
   self.wfile.write(json.dumps(dict(self.headers)).encode())
  do_POST = do_GET
  do_HEAD = do_GET
@@ -167,6 +172,23 @@ HTTPServer(('0.0.0.0',3000), Handler).serve_forever()
                 status, _, body = request(host, path, headers=forged)
                 received = {k.lower(): v for k,v in json.loads(body).items()}
                 check(status == 200 and not any(k.lower() in received for k in forged), host+' clears identity on bypass')
+            def encoding(path, method='GET', accept='gzip'):
+                connection = http.client.HTTPConnection('127.0.0.1', port, timeout=3)
+                try:
+                    connection.request(method, path, headers={'Host':'scout.suite.test:8080', **signed,
+                                       'X-Fixture-Large':'1', 'Accept-Encoding':accept})
+                    response = connection.getresponse()
+                    body = response.read()
+                    return response.status, response.getheader('Content-Encoding'), body
+                finally:
+                    connection.close()
+            for path in ('/', '/events/2026necmp/', '/_astro/app.js', '/picklist/'):
+                status, coding, body = encoding(path)
+                check(status == 200 and coding == 'gzip' and gzip.decompress(body) == b'<p>row</p>' * 1000,
+                      'Eye compresses '+path)
+                check(encoding(path, accept='identity')[:2] == (200, None), 'Eye honors identity for '+path)
+            for path, method in (('/mcp','POST'), ('/oauth/token','POST'), ('/.well-known/oauth-authorization-server','GET')):
+                check(encoding(path, method)[:2] == (200, None), 'Eye leaves '+path+' uncompressed')
             for host in ('mod','bot'):
                 for path, method in [('/slack/events','POST'),('/slack/oauth_redirect','GET'),('/health','GET')]:
                     check(request(host,path,method)[0] == 200,host+' forwards exact '+method+' '+path)

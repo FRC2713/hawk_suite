@@ -44,6 +44,8 @@ learn.{$DOMAIN} {
 # Hawk Eye exposes event/provider views, bounded TBA refresh, and design docs.
 # Keep scouting APIs and mutation routes blocked until authorization exists.
 scout.{$DOMAIN} {
+	# Event pages are large tables and Hawk Eye sends them uncompressed.
+	encode zstd gzip
 	@docs {
 		method GET HEAD
 		path / /docs/* /_astro/* /pagefind/* /brand/* /favicon.ico /favicon.svg /health

@@ -14,6 +14,9 @@ Private scouting access and ingestion are outside this public rollout. The proxy
 only GET and HEAD requests to those routes; demo, API, and mutation paths
 remain blocked until authorization is implemented.
 
+Caddy compresses Hawk Eye's pages, JSON and static assets with zstd or gzip. `/mcp`
+and the public OAuth endpoints are not compressed.
+
 ## Release contract
 
 The image is built and verified in FRC2713/hawk-eye, published with a

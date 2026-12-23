@@ -119,6 +119,9 @@ apps.__DOMAIN__ {
 (eye-proxy) {
     # Cookies pass through, like Mod and Bot: Hawk Eye verifies the signed
     # AUTHP_ACCESS_TOKEN session itself and reads its own app cookies.
+    # Event pages are large tables and Eye sends them uncompressed. The public
+    # OAuth and MCP proxies below stay uncompressed.
+    encode zstd gzip
     reverse_proxy hawk-eye:3000 {
         header_up -Authorization
         header_up -X-Hawk-Identity
