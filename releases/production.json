@@ -2,8 +2,8 @@
   "schema": 1,
   "apps": {
     "hawk-shop": {
-      "revision": "22e399c91a7a30a36617eccab64ce34c82d101dd",
-      "digest": "sha256:fb8a96c5a22e3f9954a03ba92f49d45c72e6c376359d42f109768e7426562d5a",
+      "revision": "81b2d99ca2c0c7d2c108ada37f29ce60036ba31d",
+      "digest": "sha256:3caebb0a42cecf2986cf56250507ef666794edd5a0a3edeffc98429876e9b13c",
       "contract": 1
     },
     "hawk-mod": {
