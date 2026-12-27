@@ -7,8 +7,8 @@
       "contract": 1
     },
     "hawk-mod": {
-      "revision": "d3a85214d35d2d7073a560e579e8bfa22f24ad48",
-      "digest": "sha256:6d47dd462afa8fe0034d668664d72cf031044d19102396c6b6e5252a71d01890",
+      "revision": "97da3c9e786962ef4ea8b8b39071a083b89594bf",
+      "digest": "sha256:cc868b1c850417dd19189b75ae9a220009d8705b542009e5cc2fb7330ccd05dd",
       "contract": 1
     },
     "hawk-bot": {
