@@ -100,8 +100,8 @@ class LogsDeployTests(unittest.TestCase):
         runs = []
         with patch.object(deploy, 'output', side_effect=self.outputs()), \
                 patch.object(deploy, 'run', side_effect=lambda args, **kw: runs.append(args)), \
-                patch.object(deploy, 'prepare_auth', return_value={}) as prepare_auth, \
-                patch.object(deploy.subprocess, 'run', return_value=subprocess.CompletedProcess([], 0)), \
+                patch.object(deploy, 'prepare_auth', return_value={'HAWK_AUTH_PUBLIC_KEY_BASE64': 'UFVCTElDLUtFWQ=='}) as prepare_auth, \
+                patch.object(deploy.subprocess, 'run', return_value=subprocess.CompletedProcess([], 0, PEER + '\t1704067200\n')), \
                 patch.object(deploy, 'backup', return_value=None), \
                 patch.object(deploy, 'check_containers') as check:
             deploy.main(stack, target, request)
