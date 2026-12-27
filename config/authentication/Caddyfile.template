@@ -30,6 +30,9 @@
 			trust login redirect uri domain exact bot.__DOMAIN__ path prefix /
 			trust login redirect uri domain exact learn.__DOMAIN__ path prefix /
 			trust login redirect uri domain exact cad.__DOMAIN__ path prefix /
+			# hawk-log-server begin
+			trust login redirect uri domain exact logs.__DOMAIN__ path prefix /
+			# hawk-log-server end
 			crypto default token lifetime 604800
 			crypto key suite-production sign from file /etc/hawk-auth/private.pem
 			crypto key suite-production verify from file /etc/hawk-auth/public.pem
@@ -524,3 +527,62 @@ cad.__DOMAIN__ {
         respond "Hawk CAD is temporarily unavailable." 503
     }
 }
+# hawk-log-server begin
+# Hawk Log Server runs on its own machine, reached through the hawk-log-server-link
+# container's WireGuard tunnel (docs/hawk-log-server.md).
+# The log server verifies the signed session and checks Origin on browser API requests.
+# An explicit Authorization header always takes precedence on shared API paths.
+(logs-signin-proxy) {
+    reverse_proxy hawk-log-server-link:8750 {
+        header_up -Authorization
+        header_up -X-Hawk-Identity
+    }
+}
+(logs-api-proxy) {
+    reverse_proxy hawk-log-server-link:8750 {
+        header_up -Cookie
+        header_up -X-Hawk-Identity
+    }
+}
+logs.__DOMAIN__ {
+    route {
+        import clear-suite-identity
+        @logsSignIn path /tokens /oauth/authorize / /console.css /console.js /logs.js /preview.mjs
+        route @logsSignIn {
+            authorize with suite
+            import logs-signin-proxy
+        }
+        @logsBrowser {
+            method POST
+            path /logs /catalog /metadata /reprocess /query /build-query /push
+            header Cookie *
+            not header Authorization *
+        }
+        route @logsBrowser {
+            authorize with suite
+            import logs-signin-proxy
+        }
+        # DuckDB carries credentials in its protocol, independent of Suite cookies.
+        @logsQuack {
+            method POST
+            # Match the original path before Caddy normalizes escapes and slashes.
+            expression `{http.request.orig_uri}.matches('^/quack([?].*)?$')`
+        }
+        route @logsQuack {
+            reverse_proxy hawk-log-server-link:9494 {
+                header_up -Cookie
+                header_up -X-Hawk-Identity
+            }
+        }
+        # Never allow an invalid token to fall back to a browser session.
+        @logsApi path /health /logs /catalog /metadata /reprocess /query /build-query /push /align /manifest /receive /mcp /oauth/token /oauth/register /.well-known/oauth-protected-resource /.well-known/oauth-protected-resource/mcp /.well-known/oauth-authorization-server
+        route @logsApi {
+            import logs-api-proxy
+        }
+        respond "Page not found." 404
+    }
+    handle_errors {
+        respond "Hawk Log Server is temporarily unavailable." 503
+    }
+}
+# hawk-log-server end

@@ -10,6 +10,13 @@ STATEFUL_APPS = ('hawk-shop', 'hawk-mod', 'hawk-bot', 'hawk-eye', 'hawk-cad')
 # Apps whose database is /data/app.db. The others name it after themselves.
 APP_DB = ('hawk-eye', 'hawk-cad')
 SIDECARS = {'hawk-learn-runner': 'hawk-learn'}
+# The WireGuard link to Hawk Log Server, deployed only while HAWK_LOG_WG_PEER
+# is set (docs/hawk-log-server.md). A third-party image, wg-quick under OpenRC, pinned
+# by its multi-platform digest (tag v1.0.20260223-i261128). Read what a new
+# version runs before moving the pin.
+LOG_LINK = 'hawk-log-server-link'
+LOG_LINK_IMAGE = ('docker.io/procustodibus/wireguard'
+                    '@sha256:b81259aa3a6e308c11f9285b6b4dadded0c7ab5082e489861f5b08625c37e3c7')
 REPOS = {'hawk-learn': 'software_training'}
 SHA = re.compile(r'[0-9a-f]{40}\Z')
 DIGEST = re.compile(r'sha256:[0-9a-f]{64}\Z')

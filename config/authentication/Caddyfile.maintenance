@@ -8,3 +8,9 @@ apps.__DOMAIN__, shop.__DOMAIN__, mod.__DOMAIN__, bot.__DOMAIN__, scout.__DOMAIN
     header Retry-After "300"
     respond "Hawk Suite is temporarily unavailable. Try again later." 503
 }
+# hawk-log-server begin
+logs.__DOMAIN__ {
+    header Retry-After "300"
+    respond "Hawk Log Server is temporarily unavailable. Try again later." 503
+}
+# hawk-log-server end

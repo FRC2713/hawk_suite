@@ -20,6 +20,7 @@ that routes a subdomain to each, environment templates, and setup tooling.
 | `https://scout.<domain>` | **hawk-eye** events, provider match data, and design docs |
 | `https://learn.<domain>` | **hawk-learn** — interactive Java software training curriculum |
 | `https://cad.<domain>` | **hawk-cad** — off-the-shelf parts and their CAD files, for people and agents |
+| `https://logs.<domain>` | **hawk-log-server** — robot-log library and queries, hosted at home ([docs/hawk-log-server.md](docs/hawk-log-server.md)) |
 
 Hawk Eye serves read-only events, team provider views, and docs at `scout.<domain>`.
 See [its deployment notes](docs/hawk-eye.md).

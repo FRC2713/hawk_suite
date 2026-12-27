@@ -5,13 +5,16 @@ import sys
 from urllib.parse import urlsplit
 
 
-def verify(domain):
-    for app in ('shop', 'mod', 'bot', 'scout', 'learn', 'cad'):
+def verify(domain, logs=False):
+    targets = [(app, '/') for app in ('shop', 'mod', 'bot', 'scout', 'learn', 'cad')]
+    if logs:
+        targets.extend([('logs', '/'), ('logs', '/tokens')])
+    for app, path in targets:
         for headers in ({}, {'Cookie': 'AUTHP_ACCESS_TOKEN=invalid',
                              'X-Hawk-Identity': 'admin'}):
             connection = http.client.HTTPSConnection(f'{app}.{domain}', timeout=15)
             try:
-                connection.request('GET', '/', headers=headers)
+                connection.request('GET', path, headers=headers)
                 response = connection.getresponse()
                 location = urlsplit(response.getheader('Location', ''))
                 if response.status not in (302, 303, 307, 401, 403):
@@ -26,4 +29,4 @@ def verify(domain):
 
 
 if __name__ == '__main__':
-    verify(sys.argv[1])
+    verify(sys.argv[1], logs='--logs' in sys.argv[2:])
