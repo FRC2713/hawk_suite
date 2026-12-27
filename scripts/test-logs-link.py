@@ -55,41 +55,49 @@ def main():
     link_private, link_public = keys()
     home_private, home_public = keys()
     temp = tempfile.TemporaryDirectory()
-    config = prepare_link(Path(temp.name) / 'logs-link', link_private, home_public)
+    config = prepare_link(Path(temp.name) / 'logs-link', link_private, home_public, 'offline.invalid:51820')
     docker('network', 'create', network)
     try:
-        # Exactly what config/authentication/logs-link.yaml applies.
-        docker('run', '-d', '--name', link, '--network', network, '--network-alias', 'link',
-               '--cap-drop', 'ALL', '--cap-add', 'NET_ADMIN', '--read-only', '--tmpfs', '/run',
-               '--security-opt', 'no-new-privileges:true', '--sysctl', 'net.ipv4.ip_forward=1',
-               '-v', config + ':/etc/wireguard:ro',
-               '--health-cmd', 'wg show wg0 peers | grep -q .', '--health-interval', '30s',
-               '--health-timeout', '5s', '--health-start-period', '10s', '--health-start-interval', '2s',
-               IMAGE)
-        # Hawk Log Server's end dials out to the link, as hawk-log-server-link sets it up.
         docker('run', '-d', '--name', sibling, '--network', network, SERVER,
                'python', '-m', 'http.server', '8080')
         sibling_ip = docker('inspect', '--format', '{{range .NetworkSettings.Networks}}{{.IPAddress}}{{end}}',
                             sibling).stdout.strip()
         script = '''set -eu
 ip link add wg0 type wireguard
-printf '%s\\n' "$KEY" | wg set wg0 private-key /dev/stdin peer "$PEER" endpoint link:51820 \
-    allowed-ips 10.88.0.1/32,"$SIBLING"/32 persistent-keepalive 1
+printf '%s\\n' "$KEY" | wg set wg0 private-key /dev/stdin listen-port 51820 peer "$PEER" \
+    allowed-ips 10.88.0.1/32,"$SIBLING"/32
 ip address add 10.88.0.2/32 dev wg0
 ip link set wg0 up
 ip route add 10.88.0.1/32 dev wg0
 # Try to reach the suite's network through the tunnel; the link must refuse.
 ip route add "$SIBLING"/32 dev wg0
 exec sleep 2147483647'''
-        docker('run', '-d', '--name', home, '--network', network, '--cap-add', 'NET_ADMIN',
-               '-e', 'KEY=' + home_private, '-e', 'PEER=' + link_public, '-e', 'SIBLING=' + sibling_ip,
+        docker('run', '-d', '--name', home, '--network', network, '--network-alias', 'home',
+               '--cap-add', 'NET_ADMIN', '-e', 'KEY=' + home_private,
+               '-e', 'PEER=' + link_public, '-e', 'SIBLING=' + sibling_ip,
                '--entrypoint', 'sh', IMAGE, '-c', script)
+        # Exactly what config/authentication/logs-link.yaml applies.
+        docker('run', '-d', '--name', link, '--network', network, '--network-alias', 'link',
+               '--cap-drop', 'ALL', '--cap-add', 'NET_ADMIN', '--read-only', '--tmpfs', '/run',
+               '--security-opt', 'no-new-privileges:true', '--sysctl', 'net.ipv4.ip_forward=1',
+               '-v', config + ':/etc/wireguard:ro',
+               '--health-cmd', 'sh /etc/wireguard/check-link.sh', '--health-interval', '30s',
+               '--health-timeout', '5s', '--health-start-period', '10s', '--health-start-interval', '2s',
+               IMAGE)
         for port in ('8750', '9494', '9000'):
             docker('run', '-d', '--name', f'{home}-{port}', '--network', 'container:' + home, SERVER,
                    'sh', '-c', f'mkdir /www && echo port-{port} > /www/health && exec python -m http.server {port} -d /www')
 
         until(lambda: health() == 'healthy', 60, 'link reports healthy')
-        print('  ok   link reports healthy')
+        assert docker('exec', link, 'wg', 'show', 'wg0', 'latest-handshakes').stdout.split()[1] == '0'
+        print('  ok   DNS outage does not block local link health')
+        # Restore DNS and run the next scheduled check without waiting 30 seconds.
+        (Path(config) / 'endpoint').write_text('home:51820\n')
+        docker('exec', link, 'sh', '/etc/wireguard/check-link.sh')
+        until(lambda: int(docker('exec', home, 'wg', 'show', 'wg0', 'latest-handshakes').stdout.split()[1]) > 0,
+              60, 'link initiates a handshake before any request')
+        assert docker('exec', link, 'wg', 'show', 'wg0', 'persistent-keepalive').stdout.split()[1] == '25'
+        print('  ok   link initiates the tunnel to the passive home listener')
         for port in (8750, 9494):
             message = f'TCP {port} reaches the matching server port over WireGuard'
             until(lambda: fetch(f'http://link:{port}/health') == f'port-{port}', 60, message)

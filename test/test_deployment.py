@@ -186,7 +186,8 @@ class TransactionTests(unittest.TestCase):
 
     def check_authenticated_receipt(self, link):
         if link:
-            self.values.update(HAWK_LOG_WG_PEER='A' * 43 + '=', HAWK_LOG_WG_PRIVATE_KEY='B' * 42 + 'A=',
+            self.values.update(HAWK_LOG_WG_ENDPOINT='home.example.org:51820',
+                               HAWK_LOG_WG_PEER='A' * 43 + '=', HAWK_LOG_WG_PRIVATE_KEY='B' * 42 + 'A=',
                                HAWK_AUTH_SIGNING_KEY_BASE64='private-signing-key')
         data = release()
         data['authentication'] = dict(digest='sha256:' + 'a' * 64, revision='b' * 40)

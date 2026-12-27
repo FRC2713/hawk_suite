@@ -62,9 +62,9 @@ jobs:
           # hawk-mod's lifecycle sync. Optional: unset, hawk-mod runs as before
           # and /hawkmod lifecycle says Google is not configured.
           LIFECYCLE_SHEET_ID: ${{ vars.LIFECYCLE_SHEET_ID }}
-          # The WireGuard link to Hawk Log Server; its hawk-log-server-link
-          # command prints both. Optional: unset, neither the link nor
-          # logs.<domain> is deployed (docs/hawk-log-server.md).
+          # A peer enables the logs site and requires a home endpoint
+          # and the link's private key (docs/hawk-log-server.md).
+          HAWK_LOG_WG_ENDPOINT: ${{ vars.HAWK_LOG_WG_ENDPOINT }}
           HAWK_LOG_WG_PEER: ${{ vars.HAWK_LOG_WG_PEER }}
           HAWK_LOG_WG_PRIVATE_KEY: ${{ secrets.HAWK_LOG_WG_PRIVATE_KEY }}
           # hawk-shop's Onshape API key. Optional: unset, CAD features return

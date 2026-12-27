@@ -24,7 +24,6 @@ LOG_SERVER_BLOCK = re.compile(r'^[ \t]*# hawk-log-server begin\n.*?^[ \t]*# hawk
 # 8750 and 9494 arriving from Caddy to it, and forward or accept nothing from the tunnel.
 LINK_CONFIG = """[Interface]
 Address = 10.88.0.1/32
-ListenPort = 51820
 PrivateKey = {private}
 PostUp = iptables -t nat -A PREROUTING ! -i %i -p tcp --dport 8750 -j DNAT --to-destination 10.88.0.2:8750
 PostUp = iptables -t nat -A PREROUTING ! -i %i -p tcp --dport 9494 -j DNAT --to-destination 10.88.0.2:9494
@@ -41,7 +40,7 @@ AllowedIPs = 10.88.0.2/32
 """
 
 
-def prepare_link(directory, private, peer):
+def prepare_link(directory, private, peer, endpoint):
     """Write wg0.conf for the hawk-log-server-link container from keys deploy.py has
     checked, and return its directory.
 
@@ -51,9 +50,15 @@ def prepare_link(directory, private, peer):
     directory = Path(directory)
     directory.mkdir(mode=0o755)
     os.chmod(directory, 0o755)
-    path = directory / 'wg0.conf'
-    path.write_text(LINK_CONFIG.format(private=private, peer=peer), encoding='utf-8', newline='\n')
-    os.chmod(path, 0o644)
+    files = {
+        'wg0.conf': LINK_CONFIG.format(private=private, peer=peer),
+        'endpoint': endpoint + '\n',
+        'check-link.sh': Path(__file__).with_name('check-logs-link.sh').read_text(encoding='utf-8'),
+    }
+    for name, content in files.items():
+        path = directory / name
+        path.write_text(content, encoding='utf-8', newline='\n')
+        os.chmod(path, 0o644)
     return str(directory)
 
 

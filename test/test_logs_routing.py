@@ -111,10 +111,16 @@ class LogsDeployTests(unittest.TestCase):
         wireguard = config / 'logs-link/wg0.conf'
         return dict(logs=prepare_auth.call_args.kwargs['logs'], pull=pull, verify=verify,
                     link=check.call_args.args[3], env=(config / 'stack.env').read_text(),
+                    endpoint=(wireguard.parent / 'endpoint').read_text().strip() if wireguard.exists() else None,
                     wireguard=wireguard.read_text() if wireguard.exists() else None)
 
     def test_peer_deploys_the_link_and_routes_logs(self):
-        result = self.deploy(HAWK_LOG_WG_PEER=PEER, HAWK_LOG_WG_PRIVATE_KEY=PRIVATE)
+        result = self.deploy(HAWK_LOG_WG_PEER=PEER, HAWK_LOG_WG_PRIVATE_KEY=PRIVATE,
+                             HAWK_LOG_WG_ENDPOINT='my-home.example.org:51820')
+        self.assertEqual(result['endpoint'], 'my-home.example.org:51820')
+        self.assertNotIn('ListenPort', result['wireguard'])
+        self.assertNotIn('Endpoint', result['wireguard'])
+        self.assertNotIn('my-home.example.org', result['env'])
         self.assertTrue(result['logs'])
         self.assertTrue(result['link'])
         self.assertTrue(any(Path(arg).as_posix().endswith('config/authentication/logs-link.yaml') for arg in result['pull']))
@@ -143,9 +149,15 @@ class LogsDeployTests(unittest.TestCase):
     def test_bad_keys_or_no_authentication_fail_before_staging(self):
         cases = [
             (release(), dict(HAWK_LOG_WG_PEER=PEER)),
-            (release(), dict(HAWK_LOG_WG_PEER=PEER, HAWK_LOG_WG_PRIVATE_KEY='y' * 42 + 'B=')),
-            (release(), dict(HAWK_LOG_WG_PEER='10.88.0.2', HAWK_LOG_WG_PRIVATE_KEY=PRIVATE)),
-            (release(authenticated=False), dict(HAWK_LOG_WG_PEER=PEER, HAWK_LOG_WG_PRIVATE_KEY=PRIVATE)),
+            (release(), dict(HAWK_LOG_WG_PEER=PEER, HAWK_LOG_WG_PRIVATE_KEY='y' * 42 + 'B=',
+                             HAWK_LOG_WG_ENDPOINT='home.example.org:51820')),
+            (release(), dict(HAWK_LOG_WG_PEER='10.88.0.2', HAWK_LOG_WG_PRIVATE_KEY=PRIVATE,
+                             HAWK_LOG_WG_ENDPOINT='home.example.org:51820')),
+            (release(authenticated=False), dict(HAWK_LOG_WG_PEER=PEER, HAWK_LOG_WG_PRIVATE_KEY=PRIVATE,
+                                                HAWK_LOG_WG_ENDPOINT='home.example.org:51820')),
+            *((release(), dict(HAWK_LOG_WG_PEER=PEER, HAWK_LOG_WG_PRIVATE_KEY=PRIVATE,
+                              HAWK_LOG_WG_ENDPOINT=endpoint))
+              for endpoint in ('', 'home:443', 'https://home:51820', 'home:51820\nPostUp = whoami', '.:51820')),
         ]
         for data, env in cases:
             with self.subTest(env=env), tempfile.TemporaryDirectory() as temp:
