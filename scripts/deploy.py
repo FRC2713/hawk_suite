@@ -11,6 +11,7 @@ import subprocess
 import sys
 import tarfile
 import tempfile
+import time
 from datetime import datetime, timezone
 from release import APPS, APP_DB, LOG_LINK, LOG_LINK_IMAGE, STATEFUL_APPS, image, sidecar_image, validate, auth_image
 from auth_config import prepare as prepare_auth, prepare_link
@@ -31,6 +32,25 @@ def logs_link(values, release):
     if 'authentication' not in release:
         raise ValueError('HAWK_LOG_WG_PEER needs authentication in the release')
     return True
+
+
+def last_handshake(compose, peer):
+    """Report the configured peer's last handshake without gating a Suite deploy."""
+    command = compose + ['exec', '-T', LOG_LINK, 'wg', 'show', 'wg0', 'latest-handshakes']
+    try:
+        # Compose may have just replaced the link. Allow one 25s keepalive interval.
+        for attempt in range(7):
+            if attempt:
+                time.sleep(5)
+            result = subprocess.run(command, capture_output=True, text=True, check=True, timeout=5)
+            key, timestamp = result.stdout.split()
+            if key != peer or not timestamp.isdecimal():
+                return 'unavailable'
+            if int(timestamp):
+                return datetime.fromtimestamp(int(timestamp), timezone.utc).isoformat()
+        return 'never'
+    except (OSError, subprocess.SubprocessError, ValueError, OverflowError):
+        return 'unavailable'
 
 
 @contextmanager
@@ -303,7 +323,13 @@ def main(stack, target, request):
         os.replace(temp, state / 'current.json')
         (state / 'failed.json').unlink(missing_ok=True)
         # Secret-free receipt is forwarded to the Actions summary over SSH stdout.
-        print('HAWK_RECEIPT=' + json.dumps({k: v for k, v in record.items() if k not in ('env', 'directory')}))
+        receipt = {k: v for k, v in record.items() if k not in ('env', 'directory')}
+        if link:
+            receipt['hawk_log_server'] = {
+                'suite_public_key_base64': resolved['HAWK_AUTH_PUBLIC_KEY_BASE64'],
+                'last_handshake': last_handshake(compose, values['HAWK_LOG_WG_PEER']),
+            }
+        print('HAWK_RECEIPT=' + json.dumps(receipt))
     except Exception:
         if applied:
             (state / 'failed.json').write_text(json.dumps(dict(suite_sha=sha, env=str(envfile), directory=str(target), id=release_id, backup=saved, previous=active)) + '\n')

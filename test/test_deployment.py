@@ -110,6 +110,32 @@ class ReleaseTests(unittest.TestCase):
             deploy.check_containers(['compose'], data, authenticated=True)
 
 
+class HandshakeTests(unittest.TestCase):
+    @patch.object(deploy.time, 'sleep')
+    def test_waits_for_peer_after_link_replacement(self, sleep):
+        with patch.object(deploy.subprocess, 'run', side_effect=[
+            subprocess.CompletedProcess([], 0, 'peer\t0\n'),
+            subprocess.CompletedProcess([], 0, 'peer\t1704067200\n'),
+        ]) as probe:
+            self.assertEqual(deploy.last_handshake(['compose'], 'peer'), '2024-01-01T00:00:00+00:00')
+        sleep.assert_called_once_with(5)
+        probe.assert_called_with(['compose', 'exec', '-T', 'hawk-log-server-link', 'wg', 'show',
+                                  'wg0', 'latest-handshakes'], capture_output=True, text=True, check=True, timeout=5)
+
+    @patch.object(deploy.time, 'sleep')
+    def test_offline_peer_does_not_block_deployment(self, sleep):
+        with patch.object(deploy.subprocess, 'run', return_value=subprocess.CompletedProcess([], 0, 'peer\t0\n')):
+            self.assertEqual(deploy.last_handshake([], 'peer'), 'never')
+        self.assertEqual(sleep.call_count, 6)
+
+    def test_bad_probe_does_not_expose_diagnostics(self):
+        for response in ['other 123', '', 'peer invalid', 'peer 123\nother 456']:
+            with patch.object(deploy.subprocess, 'run', return_value=subprocess.CompletedProcess([], 0, response)):
+                self.assertEqual(deploy.last_handshake([], 'peer'), 'unavailable')
+        with patch.object(deploy.subprocess, 'run', side_effect=subprocess.TimeoutExpired('command', 5)):
+            self.assertEqual(deploy.last_handshake([], 'peer'), 'unavailable')
+
+
 class TransactionTests(unittest.TestCase):
     def setUp(self):
         self.temp = tempfile.TemporaryDirectory()
@@ -153,6 +179,15 @@ class TransactionTests(unittest.TestCase):
         self.assertEqual(list((self.stack / '.deploy/config').iterdir()), [])
 
     def test_authenticated_release_uses_overlay_exact_candidate_and_public_probe(self):
+        self.check_authenticated_receipt(False)
+
+    def test_link_receipt_shares_only_public_key_and_handshake(self):
+        self.check_authenticated_receipt(True)
+
+    def check_authenticated_receipt(self, link):
+        if link:
+            self.values.update(HAWK_LOG_WG_PEER='A' * 43 + '=', HAWK_LOG_WG_PRIVATE_KEY='B' * 42 + 'A=',
+                               HAWK_AUTH_SIGNING_KEY_BASE64='private-signing-key')
         data = release()
         data['authentication'] = dict(digest='sha256:' + 'a' * 64, revision='b' * 40)
         (self.target / 'releases/production.json').write_text(json.dumps(data))
@@ -163,8 +198,20 @@ class TransactionTests(unittest.TestCase):
         with patch.object(deploy, 'output', side_effect=outputs), patch.object(deploy, 'run') as run, \
                 patch.object(deploy, 'prepare_auth', return_value={'HAWK_AUTH_CONFIG_DIR': '/private/auth', 'HAWK_AUTH_ASSET_DIR': '/assets', 'HAWK_AUTH_PUBLIC_KEY_BASE64': 'UFVCTElDLUtFWQ=='}), \
                 patch.object(deploy.subprocess, 'run', return_value=subprocess.CompletedProcess([], 0)) as validate_run, \
-                patch.object(deploy, 'backup', return_value=None), patch.object(deploy, 'check_containers'):
+                patch.object(deploy, 'backup', return_value=None), patch.object(deploy, 'check_containers'), \
+                patch.object(deploy, 'last_handshake', return_value='never') as handshake, patch('builtins.print') as log:
             deploy.main(self.stack, self.target, self.request)
+        line = log.call_args.args[0]
+        receipt = json.loads(line.removeprefix('HAWK_RECEIPT='))
+        if link:
+            self.assertEqual(receipt['hawk_log_server'], {
+                'suite_public_key_base64': 'UFVCTElDLUtFWQ==', 'last_handshake': 'never'})
+            handshake.assert_called_once()
+            for name in ('HAWK_LOG_WG_PRIVATE_KEY', 'HAWK_AUTH_SIGNING_KEY_BASE64'):
+                self.assertNotIn(self.values[name], line)
+        else:
+            self.assertNotIn('hawk_log_server', receipt)
+            handshake.assert_not_called()
         validation = validate_run.call_args
         self.assertTrue(validation.kwargs['capture_output'])
         self.assertIn(str(self.target / 'config/authentication/compose.yaml'), validation.args[0])

@@ -75,11 +75,18 @@ over a real tunnel on every change.
 2. Run `sudo hawk-log-server-link` there and add the two values it prints.
 3. If the Linode has a Cloud Firewall, allow UDP 51820 in. Docker opens it on the
    host itself.
-4. Verify both server listeners and firewall rules on the home host. The
-   server release must support direct WireGuard listeners. Follow the server
-   deployment guide to update a previously configured tunnel without changing keys.
-5. Run Deploy from main. Verify a recent handshake, log in at the public
-   hostname and test a DuckDB connection with a personal token.
+4. Run Deploy from main. In the successful run's summary, find
+   `hawk_log_server.suite_public_key_base64`. Decode it with `base64 -d` into
+   `/etc/hawk-log-server/suite-public-key.pem` on the home server. Refresh this
+   file if Suite rotates its signing key.
+5. Check `hawk_log_server.last_handshake` in the same receipt. It gives the UTC
+   time of the last handshake. `never` means no handshake since the link started
+   by the time Deploy checked, allowing 30 seconds for a new connection.
+   `unavailable` means the check failed. Neither blocks Suite deployments.
+   Run `sudo hawk-log-server-link` at home for a fresh reading.
+6. Follow the server deployment guide to enable the direct WireGuard listeners
+   and verify both firewall rules. Log in at the public hostname and test a
+   DuckDB connection with a personal token.
 
 ## Trust
 
