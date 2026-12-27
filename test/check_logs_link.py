@@ -15,15 +15,15 @@ assert set(services['caddy']['networks']) == {'shop', 'mod', 'bot', 'eye', 'lear
 assert set(link['networks']) == {'logs'}
 assert {name for name, config in services.items() if 'logs' in config.get('networks', {})} == {'caddy', 'hawk-log-server-link'}
 
-# Only WireGuard is published; Caddy reaches 8750 and 9494 over the private network.
-assert [(port['target'], port['published'], port['protocol']) for port in link['ports']] == [(51820, '51820', 'udp')]
+# Caddy reaches the link over its private network. The link only dials out.
+assert not link.get('ports')
 assert link['image'] == LOG_LINK_IMAGE
 assert link['cap_add'] == ['NET_ADMIN'] and link['cap_drop'] == ['ALL']
 assert link['read_only'] is True
 assert 'no-new-privileges:true' in link['security_opt']
 assert link['sysctls'] == {'net.ipv4.ip_forward': '1'}
 assert link['tmpfs'] == ['/run']
-assert 'wg show wg0 peers' in ' '.join(link['healthcheck']['test'])
+assert link['healthcheck']['test'] == ['CMD', 'sh', '/etc/wireguard/check-link.sh']
 
 # Its config, with the private key, is mounted read-only into the link alone.
 assert [(volume['source'], volume['target'], volume.get('read_only')) for volume in link['volumes']] == \

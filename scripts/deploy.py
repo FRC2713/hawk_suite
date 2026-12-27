@@ -18,6 +18,8 @@ from auth_config import prepare as prepare_auth, prepare_link
 from backup_auth import backup_tag
 
 WIREGUARD_KEY = re.compile(r'[A-Za-z0-9+/]{42}[AEIMQUYcgkosw048]=\Z')
+DNS_LABEL = r'[a-zA-Z0-9](?:[a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?'
+WIREGUARD_ENDPOINT = re.compile(rf'{DNS_LABEL}(?:\.{DNS_LABEL})*:51820')
 
 
 def logs_link(values, release):
@@ -29,6 +31,9 @@ def logs_link(values, release):
     for name in ('HAWK_LOG_WG_PEER', 'HAWK_LOG_WG_PRIVATE_KEY'):
         if not WIREGUARD_KEY.fullmatch(values.get(name, '')):
             raise ValueError(f'{name} must be a WireGuard key, as hawk-log-server-link prints it')
+    endpoint = values.get('HAWK_LOG_WG_ENDPOINT', '')
+    if len(endpoint) > 253 + len(':51820') or not WIREGUARD_ENDPOINT.fullmatch(endpoint):
+        raise ValueError('HAWK_LOG_WG_ENDPOINT must be the home DNS name or IPv4 address followed by :51820')
     if 'authentication' not in release:
         raise ValueError('HAWK_LOG_WG_PEER needs authentication in the release')
     return True
@@ -252,8 +257,9 @@ def main(stack, target, request):
             if link:
                 # The private key lives only in the link's wg0.conf.
                 private = resolved.pop('HAWK_LOG_WG_PRIVATE_KEY')
-                resolved['HAWK_LOG_LINK_CONFIG_DIR'] = prepare_link(config_dir / 'logs-link', private,
-                                                                      values['HAWK_LOG_WG_PEER'])
+                resolved['HAWK_LOG_LINK_CONFIG_DIR'] = prepare_link(
+                    config_dir / 'logs-link', private, values['HAWK_LOG_WG_PEER'],
+                    resolved.pop('HAWK_LOG_WG_ENDPOINT'))
                 resolved['HAWK_LOG_LINK_IMAGE'] = LOG_LINK_IMAGE
                 compose += ['-f', str(target / 'config/authentication/logs-link.yaml')]
         envfile.write_text(env_text(resolved))
