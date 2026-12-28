@@ -60,9 +60,17 @@ class Handler(BaseHTTPRequestHandler):
  def log_message(self, *args): pass
  def do_GET(self):
   if self.server.server_port in (8750, 9494):
-   is_quack = self.path.partition('?')[0] == '/quack'
-   if is_quack != (self.server.server_port == 9494):
+   path = self.path.partition('?')[0]
+   if self.server.server_port == 9494 and path != '/quack':
     self.send_error(400); return
+   if self.server.server_port == 8750 and path not in (
+    '/', '/tokens', '/oauth/authorize', '/console.css', '/console.js', '/logs.js', '/preview.mjs',
+    '/assets/new-panel.js', '/api/logs', '/api/catalog', '/api/metadata', '/api/move-logs',
+    '/api/reprocess', '/api/query', '/api/build-query', '/api/push', '/api/future/action', '/manifest',
+    '/receive', '/align', '/mcp', '/oauth/token', '/oauth/register', '/health',
+    '/.well-known/oauth-protected-resource', '/.well-known/oauth-protected-resource/mcp',
+    '/.well-known/oauth-authorization-server'):
+    self.send_response(404); self.end_headers(); self.wfile.write(b'Log server fixture 404'); return
   self.send_response(200)
   if 'X-Fixture-Large' in self.headers:
    self.send_header('Content-Type', 'text/html; charset=utf-8'); self.end_headers()
@@ -438,7 +446,7 @@ HTTPServer(('0.0.0.0',3000), Handler).serve_forever()
                       'CAD gets the verified member '+method+' '+path)
             # The console and its sign-in pages always use a Suite session.
             for path in ('/', '/tokens', '/oauth/authorize?client_id=x', '/console.css',
-                         '/console.js', '/logs.js', '/preview.mjs'):
+                         '/console.js', '/logs.js', '/preview.mjs', '/assets/new-panel.js'):
                 for value in (None, 'invalid', token(aud='wrong'), token(roles=['admin'])):
                     status, location, _ = request('logs', path, headers={} if value is None else {'Cookie':'AUTHP_ACCESS_TOKEN='+value})
                     check(status in (302,303,307,401,403) and (status >= 400 or location.startswith('https://apps.suite.test/')),
@@ -451,7 +459,8 @@ HTTPServer(('0.0.0.0',3000), Handler).serve_forever()
                 # A bearer token is never a suite session, even beside a valid cookie.
                 check(request('logs', path, headers={'Cookie':'AUTHP_ACCESS_TOKEN='+valid, 'Authorization':'Bearer caller'})[0]
                       in (302,303,307,401,403), 'Logs refuses a bearer token as a session on '+path)
-            shared = ('/logs?filename=test.hoot', '/catalog', '/metadata', '/reprocess', '/query', '/build-query', '/push')
+            shared = ('/api/logs?filename=test.hoot', '/api/catalog', '/api/metadata', '/api/move-logs',
+                      '/api/reprocess', '/api/query', '/api/build-query', '/api/push', '/api/future/action')
             for path in shared:
                 origin = 'https://logs.suite.test'
                 status, _, body = request('logs', path, 'POST', {**forged, **signed, 'Origin':origin})
@@ -472,7 +481,9 @@ HTTPServer(('0.0.0.0',3000), Handler).serve_forever()
                       'Logs accepts Quack protocol requests without forwarding a browser identity')
             check(request('logs', '/quack?test=1', 'POST')[0] == 200, 'Quack accepts a query string')
             for path in ('/quack/extra', '/quack/', '/%71uack', '//quack', '/QUACK', '/x/../quack'):
-                check(request('logs', path, 'POST')[0] == 404, 'Logs rejects noncanonical Quack path '+path)
+                check(request('logs', path, 'POST')[0] in gated, 'Logs gates noncanonical Quack path '+path)
+                status, _, body = request('logs', path, 'POST', signed)
+                check(status == 404 and body == b'Log server fixture 404', 'Logs rejects noncanonical Quack path '+path)
             endpoints = [(path,'POST') for path in (*shared, '/quack', '/align', '/manifest', '/receive', '/mcp',
                                                      '/oauth/token', '/oauth/register')]
             endpoints += [(path,'GET') for path in ('/health', '/.well-known/oauth-protected-resource',
@@ -483,7 +494,11 @@ HTTPServer(('0.0.0.0',3000), Handler).serve_forever()
                 check(status == 200 and received.get('authorization') == 'Bearer tok' and 'cookie' not in received
                       and not any(k.lower() in received for k in forged), 'Logs passes bearer-only '+method+' '+path)
             for path in ('/v1/catalog/robots', '/admin', '/.well-known/other', '/tokens/extra', '/logs/extra', '/quack'):
-                check(request('logs', path, headers={'Cookie':'AUTHP_ACCESS_TOKEN='+valid})[0] == 404, 'Logs hides '+path)
+                status, _, body = request('logs', path, headers=signed)
+                check(status == 404 and body == b'Log server fixture 404', 'Logs forwards missing page '+path)
+            for headers in (signed, {'Authorization':'Bearer tok'}, {}):
+                status, _, body = request('logs', '/api/unknown', 'POST', headers)
+                check(status == 404 and body == b'Log server fixture 404', 'Logs forwards missing API path')
             check(b'Test environment' not in request('apps','/auth/login')[2],'production login branding')
             print(f'{count} routing checks passed; no real app sessions or browser iframe behavior tested.')
         finally:

@@ -547,14 +547,9 @@ cad.__DOMAIN__ {
 logs.__DOMAIN__ {
     route {
         import clear-suite-identity
-        @logsSignIn path /tokens /oauth/authorize / /console.css /console.js /logs.js /preview.mjs
-        route @logsSignIn {
-            authorize with suite
-            import logs-signin-proxy
-        }
         @logsBrowser {
             method POST
-            path /logs /catalog /metadata /reprocess /query /build-query /push
+            path /api/*
             header Cookie *
             not header Authorization *
         }
@@ -575,11 +570,15 @@ logs.__DOMAIN__ {
             }
         }
         # Never allow an invalid token to fall back to a browser session.
-        @logsApi path /health /logs /catalog /metadata /reprocess /query /build-query /push /align /manifest /receive /mcp /oauth/token /oauth/register /.well-known/oauth-protected-resource /.well-known/oauth-protected-resource/mcp /.well-known/oauth-authorization-server
+        @logsApi path /api/* /health /align /manifest /receive /mcp /oauth/token /oauth/register /.well-known/*
         route @logsApi {
             import logs-api-proxy
         }
-        respond "Page not found." 404
+        # The app owns the console, assets, interactive sign-in and missing pages.
+        route {
+            authorize with suite
+            import logs-signin-proxy
+        }
     }
     handle_errors {
         respond "Hawk Log Server is temporarily unavailable." 503
