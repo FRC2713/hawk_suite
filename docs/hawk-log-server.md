@@ -16,12 +16,15 @@ Caddy -> hawk-log-server-link -> WireGuard -> 10.88.0.2:8750 (HTTP and MCP)
 
 | Paths | Access |
 | --- | --- |
-| `/`, `/console.css`, `/console.js`, `/logs.js`, `/preview.mjs`, `/tokens`, `/oauth/authorize` | Suite membership required. The log server receives the signed session cookie. |
-| `/logs`, `/catalog`, `/metadata`, `/reprocess`, `/query`, `/build-query`, `/push` | Browser POSTs with a cookie and no Authorization header require Suite membership. The log server checks the signed session and Origin. Explicit Authorization always takes the token path and strips cookies. |
+| POST `/api/*` with a cookie and no Authorization header | Suite membership required. The log server verifies the signed session and Origin. |
+| Other `/api/*` requests | The log server checks credentials. Caddy removes cookies and preserves explicit Authorization. |
 | `/manifest`, `/receive`, `/align`, `/mcp` | The log server checks bearer credentials. Caddy removes cookies. |
-| `/health`, `/oauth/token`, `/oauth/register`, `/.well-known/oauth-protected-resource`, `/.well-known/oauth-protected-resource/mcp`, `/.well-known/oauth-authorization-server` | No Suite session. Caddy removes cookies. |
+| `/health`, `/oauth/token`, `/oauth/register`, `/.well-known/*` | No Suite session. Caddy removes cookies. |
 | POST /quack | Caddy removes cookies and identity headers. Quack checks the personal token supplied by DuckDB. |
-| Everything else, including `/v1/*` | 404 |
+| Other paths, including the console, assets, `/tokens` and `/oauth/authorize` | Suite membership required. The log server receives the signed session and returns its own 404 for missing pages. |
+
+Add browser endpoints under `/api/` in the log server. Caddy forwards the full
+path without rewriting it. New pages and assets use the signed-in default.
 
 Caddy matches the original request URI and routes only `POST /quack` to TCP 9494.
 The other allowed routes use TCP 8750. Both ports are private to the link.

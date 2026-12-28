@@ -55,12 +55,17 @@ class LogsGatewayTests(unittest.TestCase):
         self.assertIn('logs.ci.example.org {', config)
         self.assertIn('trust login redirect uri domain exact logs.ci.example.org path prefix /', config)
         self.assertEqual(config.count('reverse_proxy hawk-log-server-link:8750'), 2)
-        self.assertIn('@logsSignIn path /tokens /oauth/authorize / /console.css /console.js /logs.js /preview.mjs', config)
-        browser = config.split('@logsBrowser {', 1)[1].split('}', 1)[0]
+        site = config.split('logs.ci.example.org {', 1)[1].split('handle_errors', 1)[0]
+        browser = site.split('@logsBrowser {', 1)[1].split('}', 1)[0]
         self.assertIn('method POST', browser)
+        self.assertIn('header Cookie *', browser)
         self.assertIn('not header Authorization *', browser)
-        shared = '/logs /catalog /metadata /reprocess /query /build-query /push'.split()
-        self.assertEqual(browser.split('path ', 1)[1].splitlines()[0].split(), shared)
+        self.assertEqual(browser.split('path ', 1)[1].splitlines()[0].split(), ['/api/*'])
+        self.assertLess(site.index('route @logsBrowser'), site.index('route @logsApi'))
+        fallback = site.split('route @logsApi {', 1)[1].split('}', 1)[1]
+        self.assertIn('authorize with suite', fallback)
+        self.assertIn('import logs-signin-proxy', fallback)
+        self.assertNotIn('respond ', site)
         quack = config.split('@logsQuack {', 1)[1].split('}', 1)[0]
         self.assertIn('method POST', quack)
         self.assertEqual(config.count('reverse_proxy hawk-log-server-link:9494'), 1)
@@ -69,11 +74,10 @@ class LogsGatewayTests(unittest.TestCase):
         self.assertIn('header_up -Cookie', route)
         self.assertIn('header_up -X-Hawk-Identity', route)
         api = config.split('@logsApi path ', 1)[1].splitlines()[0].split()
-        self.assertEqual(set(api), set(shared + [
-            '/health', '/align', '/manifest', '/receive', '/mcp', '/oauth/token', '/oauth/register',
-            '/.well-known/oauth-protected-resource', '/.well-known/oauth-protected-resource/mcp',
-            '/.well-known/oauth-authorization-server',
-        ]))
+        self.assertEqual(set(api), {
+            '/api/*', '/health', '/align', '/manifest', '/receive', '/mcp',
+            '/oauth/token', '/oauth/register', '/.well-known/*',
+        })
         self.assertIn('logs.ci.example.org {', maintenance)
         self.assertNotIn('__DOMAIN__', config)
 
