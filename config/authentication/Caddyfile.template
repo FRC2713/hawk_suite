@@ -270,6 +270,48 @@ scout.__DOMAIN__ {
         respond "Hawk Eye is temporarily unavailable." 503
     }
 }
+# MCP OAuth for an app that is its own authorization server, like Hawk Eye
+# (docs/hawk-eye-mcp-oauth.md). Import it inside the app's outer route, before
+# any route that accepts a session. Public routes never see a Suite cookie or
+# identity, and only /mcp keeps the client's bearer token. Anything that misses
+# these exact matches falls through to the app's own gated routes.
+(mcp-oauth-public) {
+    @mcpOAuthPublic {
+        method GET HEAD
+        path /.well-known/oauth-protected-resource /.well-known/oauth-protected-resource/mcp /.well-known/oauth-authorization-server
+    }
+    route @mcpOAuthPublic {
+        reverse_proxy {args[0]} {
+            header_up -Authorization
+            header_up -Cookie
+            header_up -X-Hawk-Identity
+        }
+    }
+    @mcpOAuthClient {
+        method POST
+        path /oauth/register /oauth/token /oauth/revoke
+        expression {http.request.uri.query} == ''
+    }
+    route @mcpOAuthClient {
+        reverse_proxy {args[0]} {
+            header_up -Authorization
+            header_up -Cookie
+            header_up -X-Hawk-Identity
+        }
+    }
+    # Stateless Streamable HTTP. The app answers GET and DELETE with 405.
+    @mcpEndpoint {
+        method POST GET DELETE
+        path /mcp
+        expression {http.request.uri.query} == ''
+    }
+    route @mcpEndpoint {
+        reverse_proxy {args[0]} {
+            header_up -Cookie
+            header_up -X-Hawk-Identity
+        }
+    }
+}
 (shop-proxy) {
     # Like Eye: cookies pass through and Shop reads the injected identity headers.
     # The Location rewrite keeps redirects on HTTPS inside Onshape's iframe.
@@ -287,6 +329,14 @@ scout.__DOMAIN__ {
 shop.__DOMAIN__ {
   route {
     import clear-suite-identity
+    import mcp-oauth-public hawk-shop:3000
+    # Consent and connected apps need the ordinary top-level Suite session.
+    # Matched before the embedded session, which must never approve a client.
+    @shopOAuthMember path /oauth/authorize /oauth/authorize/ /oauth/connections /oauth/connections/
+    route @shopOAuthMember {
+        request_header -Authorization
+        import shop-protected
+    }
     @shopHealth {
         method GET HEAD
         path /api/health /health

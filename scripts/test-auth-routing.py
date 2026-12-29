@@ -404,6 +404,40 @@ HTTPServer(('0.0.0.0',3000), Handler).serve_forever()
                                  ('/oauth/connections/revoke','POST')]:
                 check(request('scout',path,method,signed)[0] == 503,
                       'Eye keeps '+method+' '+path+' blocked')
+            # Shop shares the mcp-oauth-public routes. Near misses fall through to
+            # Shop's gated routes instead of a 503.
+            for app in ('shop',):
+                gated = (302,303,307,401,403)
+                hostile = {**forged, 'Cookie': 'AUTHP_ACCESS_TOKEN='+valid, 'Authorization': 'Bearer hsk_at_client'}
+                for path, method in oauth_public + [('/mcp','POST'), ('/mcp','GET'), ('/mcp','DELETE')]:
+                    check(request(app,path,method)[0] == 200, app+' forwards anonymous '+method+' '+path)
+                    status, _, body = request(app,path,method,hostile)
+                    check(status == 200, app+' forwards '+method+' '+path+' beside a session')
+                    if method == 'HEAD': continue
+                    received = headers_of(body)
+                    check('cookie' not in received and 'x-hawk-identity' not in received
+                          and not any(k.lower() in received for k in forged),
+                          app+' agent route gets no cookie or identity '+method+' '+path)
+                    check(received.get('authorization') == ('Bearer hsk_at_client' if path == '/mcp' else None),
+                          app+' passes a bearer token only to /mcp '+method+' '+path)
+                for path, method in [('/mcp?x=1','POST'), ('/mcp/','POST'), ('/mcp/extra','POST'), ('/mcpx','POST'),
+                                     ('/mcp','PUT'), ('/oauth/token','GET'), ('/oauth/token?x=1','POST'),
+                                     ('/oauth/token/','POST'), ('/oauth/revoke/extra','POST'),
+                                     ('/.well-known/oauth-authorization-server','POST'),
+                                     ('/.well-known/openid-configuration','GET'),
+                                     ('/oauth/authorize?client_id=x','GET'), ('/oauth/connections','GET'),
+                                     ('/oauth/authorize','POST'), ('/oauth/connections','POST')]:
+                    check(request(app,path,method,forged)[0] in gated, app+' gates anonymous '+method+' '+path)
+                    check(request(app,path,method,{'Authorization': 'Bearer hsk_at_client'})[0] in gated,
+                          app+' refuses an MCP token as a session '+method+' '+path)
+                    status, _, body = request(app,path,method,{**forged, **signed})
+                    received = headers_of(body) if status == 200 else {}
+                    check(status == 200 and all(received.get(k.lower()) == v for k, v in identity.items()),
+                          app+' gets the verified member '+method+' '+path)
+            for path in ('/oauth/authorize?client_id=x', '/oauth/authorize/', '/oauth/connections'):
+                for method in ('GET', 'POST'):
+                    check(request('shop',path,method,{'Cookie':'__Host-hawk-shop-embedded='+valid})[0] in (302,303,307,401,403),
+                          'Embedded session cannot approve an MCP client '+method+' '+path)
             # Hawk CAD (docs/hawk-cad.md). Everything needs a member except health
             # and the routes agents call, which never see a cookie or identity.
             gated = (302,303,307,401,403)
