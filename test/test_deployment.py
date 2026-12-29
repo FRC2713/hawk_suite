@@ -309,8 +309,8 @@ class ComposeCredentialTests(unittest.TestCase):
             self.assertNotIn('MCP_OAUTH_ENABLED', base['services'][app]['environment'], msg=app)
         for app in APPS:
             app_base, gated_app = base['services'][app], overlay['services'][app]
-            # Eye and CAD offer MCP OAuth (docs/hawk-eye-mcp-oauth.md, docs/hawk-cad.md).
-            oauth = {'MCP_OAUTH_ENABLED': 'true'} if app in ('hawk-eye', 'hawk-cad') else {}
+            # Eye, CAD and Shop offer MCP OAuth (docs/hawk-eye-mcp-oauth.md, docs/hawk-cad.md).
+            oauth = {'MCP_OAUTH_ENABLED': 'true'} if app in ('hawk-eye', 'hawk-cad', 'hawk-shop') else {}
             self.assertEqual({**app_base['environment'], 'HAWK_SUITE_ISSUER': 'https://apps.ci.example.org/',
                               'HAWK_SUITE_TRUST_PROXY': 'true', 'HAWK_SUITE_TEAM_ID': 'TAPPROVED', **oauth},
                              gated_app['environment'], msg=app)
