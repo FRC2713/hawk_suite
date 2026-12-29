@@ -29,6 +29,8 @@ Sign-in for agents works as it does for Hawk Eye: see [hawk-eye-mcp-oauth.md](ha
 docker compose exec hawk-cad npm run oauth:revoke -- --all
 ```
 
+When someone leaves the team, [end their connections](hawk-eye-mcp-oauth.md#when-someone-leaves-the-team) in every app.
+
 ## Data
 
 `hawk_cad_data` holds `app.db`: names, specs, descriptions, and which member connected which agent. The Suite's encrypted backup includes it. CAD files are in Google Drive and are not in the backup. Deleting a part moves its file to Drive's trash.

@@ -86,13 +86,27 @@ request. Public routes receive no identity headers.
 | Authorization code | 60 seconds | One use. Bound to client, redirect URI, PKCE challenge, resource and subject |
 | Access token | 1 hour | Opaque, prefixed `hek_at_` |
 | Refresh token | Until the grant ends | Opaque, prefixed `hek_rt_`. Rotates on every use. Reusing an old one revokes the whole grant |
-| Grant | 7 days from consent | Matches the gateway session. After that the person signs in and approves again |
+| Grant | 90 days from consent | Refreshing never extends it. After that the person signs in and approves again |
 
 Eye stores SHA-256 hashes of tokens, never the tokens themselves.
 
-The 7-day limit matters. The gateway checks workspace membership only at
-sign-in, so someone removed from Slack keeps a gateway session for up to 7
-days today. Grants get the same limit and no longer.
+Shop, Bot and CAD use the same limits. Grants first lasted 7 days, to match the
+gateway session, but that meant signing in to every app every week.
+
+#### When someone leaves the team
+
+Slack membership is checked only at sign-in. Someone removed from Slack keeps
+their browser session for up to 7 days, and their MCP connections for up to 90
+unless you end them. On the host, with their Slack workspace and user IDs:
+
+```sh
+for app in hawk-shop hawk-bot hawk-eye hawk-cad; do
+  docker compose exec "$app" npm run oauth:revoke -- --subject 'slack:<team>:<user>'
+done
+```
+
+Run it right away, and again 7 days later. Until their browser session ends,
+they can still approve a new connection.
 
 Opaque tokens beat JWTs here for three reasons. Revocation takes effect on the
 next request. Eye needs no new signing key. Rotating `JWT_SECRET` stays
@@ -184,7 +198,7 @@ New tables in `app.db` hold clients, pending codes, grants, token hashes and
 audit rows. The encrypted suite backup already covers `app.db`.
 
 Restoring an older backup brings back grants revoked since that backup, for
-at most 7 days. After a restore, run `oauth:revoke -- --all` if that matters.
+at most 90 days. After a restore, run `oauth:revoke -- --all` if that matters.
 
 ### Configuration
 
@@ -328,7 +342,7 @@ The fixture backend now answers DELETE, so the proxied DELETE can be checked.
    - Asking for `analysis:manage` fails.
    - Disconnecting a client stops its next request.
 4. To roll back, remove the overlay setting and the routes. Existing grants
-   become unreachable and expire within 7 days.
+   become unreachable and expire within 90 days.
 
 ## Risks
 

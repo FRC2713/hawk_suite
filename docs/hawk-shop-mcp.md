@@ -31,3 +31,5 @@ To end every connection:
 ```sh
 docker compose exec hawk-shop npm run oauth:revoke -- --all
 ```
+
+When someone leaves the team, [end their connections](hawk-eye-mcp-oauth.md#when-someone-leaves-the-team) in every app.
