@@ -29,7 +29,7 @@ def verify(domain, logs=False):
         print(f'  ok   {app}: anonymous and forged access denied')
 
 
-def verify_mcp(domain, apps=('scout', 'cad', 'shop')):
+def verify_mcp(domain, apps=('scout', 'cad', 'shop', 'bot')):
     """An MCP client must reach each app, be refused, and be told where to sign in."""
     for app in apps:
         origin = f'https://{app}.{domain}'
@@ -51,6 +51,22 @@ def verify_mcp(domain, apps=('scout', 'cad', 'shop')):
         print(f'  ok   {app}: MCP clients can start sign-in')
 
 
+def verify_public_mcp(domain):
+    """Learn's lessons need no sign-in, so an MCP client must get straight in."""
+    connection = http.client.HTTPSConnection(f'learn.{domain}', timeout=15)
+    try:
+        connection.request('POST', '/mcp', body=json.dumps({'jsonrpc': '2.0', 'id': 1, 'method': 'tools/list'}),
+                           headers={'Content-Type': 'application/json', 'Accept': 'application/json, text/event-stream'})
+        response = connection.getresponse()
+        body = response.read()
+        if response.status != 200 or not json.loads(body).get('result', {}).get('tools'):
+            raise ValueError(f'learn: MCP clients cannot read lessons ({response.status})')
+    finally:
+        connection.close()
+    print('  ok   learn: MCP clients can read lessons')
+
+
 if __name__ == '__main__':
     verify(sys.argv[1], logs='--logs' in sys.argv[2:])
     verify_mcp(sys.argv[1])
+    verify_public_mcp(sys.argv[1])

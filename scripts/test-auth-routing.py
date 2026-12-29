@@ -404,9 +404,9 @@ HTTPServer(('0.0.0.0',3000), Handler).serve_forever()
                                  ('/oauth/connections/revoke','POST')]:
                 check(request('scout',path,method,signed)[0] == 503,
                       'Eye keeps '+method+' '+path+' blocked')
-            # Shop shares the mcp-oauth-public routes. Near misses fall through to
-            # Shop's gated routes instead of a 503.
-            for app in ('shop',):
+            # Shop and Bot share the mcp-oauth-public routes. Near misses fall through
+            # to their gated routes instead of a 503.
+            for app in ('shop', 'bot'):
                 gated = (302,303,307,401,403)
                 hostile = {**forged, 'Cookie': 'AUTHP_ACCESS_TOKEN='+valid, 'Authorization': 'Bearer hsk_at_client'}
                 for path, method in oauth_public + [('/mcp','POST'), ('/mcp','GET'), ('/mcp','DELETE')]:
@@ -438,6 +438,21 @@ HTTPServer(('0.0.0.0',3000), Handler).serve_forever()
                 for method in ('GET', 'POST'):
                     check(request('shop',path,method,{'Cookie':'__Host-hawk-shop-embedded='+valid})[0] in (302,303,307,401,403),
                           'Embedded session cannot approve an MCP client '+method+' '+path)
+            # Learn's MCP serves public lessons with no sign-in, and must never
+            # learn who is asking. Progress and code runs stay behind the Suite.
+            for method in ('POST', 'GET', 'DELETE'):
+                check(request('learn','/mcp',method)[0] == 200, 'Learn forwards anonymous '+method+' /mcp')
+                status, _, body = request('learn','/mcp',method,{**forged, 'Cookie': 'AUTHP_ACCESS_TOKEN='+valid, 'Authorization': 'Bearer x'})
+                received = headers_of(body) if status == 200 else {}
+                check(status == 200 and not {'cookie','authorization','x-hawk-identity'} & set(received)
+                      and not any(k.lower() in received for k in forged),
+                      'Learn /mcp gets no credentials or identity on '+method)
+            for path, method in [('/mcp','PUT'), ('/mcp/','POST'), ('/mcp?x=1','POST'), ('/mcp/extra','POST'),
+                                 ('/api/progress','GET'), ('/api/progress','POST'), ('/api/run','POST')]:
+                check(request('learn',path,method,forged)[0] in (302,303,307,401,403), 'Learn gates anonymous '+method+' '+path)
+            for path in ('/.well-known/oauth-protected-resource', '/.well-known/oauth-protected-resource/mcp',
+                         '/.well-known/oauth-authorization-server'):
+                check(request('learn',path)[0] == 404, 'Learn offers no sign-in at '+path)
             # Hawk CAD (docs/hawk-cad.md). Everything needs a member except health
             # and the routes agents call, which never see a cookie or identity.
             gated = (302,303,307,401,403)

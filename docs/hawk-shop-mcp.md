@@ -24,7 +24,7 @@ image doesn't declare, so the Shop release that goes out with this must have
 `MCP_OAUTH_ENABLED` in its `.hawk/app.json`.
 
 After each deploy, `scripts/verify-authentication.py` checks that an MCP client
-reaching Eye, CAD or Shop is refused and told where to sign in.
+reaching Eye, CAD, Shop or Bot is refused and told where to sign in.
 
 To end every connection:
 

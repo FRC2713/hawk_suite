@@ -108,8 +108,9 @@ token can then sign in again instead of hitting a 503.
 ### Permissions
 
 OAuth scopes are Eye's existing permission names. Any member may request
-`reports:read`, `analysis:read` and `reports:write`. A request for anything
-else fails with `invalid_scope`. With no scope, Eye grants all three.
+`reports:read`, `analysis:read`, `reports:write` and, from the release that
+adds `update_pick_list`, `picklist:write`. A request for anything else fails
+with `invalid_scope`. With no scope, Eye grants all of them.
 
 That exposes `get_report`, `get_raw_report`, `list_reports`, `list_matches`,
 `list_teams` and `upload_report`. Uploaded reports record the member's

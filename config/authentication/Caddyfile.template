@@ -474,6 +474,9 @@ mod.__DOMAIN__ {
 bot.__DOMAIN__ {
     route {
         import clear-suite-identity
+        # Agents read meetings here. The consent pages stay behind the Suite
+        # session, in slack-app's catch-all.
+        import mcp-oauth-public hawk-bot:3000
         import slack-app hawk-bot:3000
     }
 }
@@ -493,6 +496,24 @@ learn.__DOMAIN__ {
         route @learnHealth {
             import learn-proxy
         }
+        # Read-only lessons, already public on GitHub, so agents need no sign-in.
+        # The app never sees who is asking.
+        @learnMcp {
+            method POST GET DELETE
+            path /mcp
+            expression {http.request.uri.query} == ''
+        }
+        route @learnMcp {
+            reverse_proxy hawk-learn:3000 {
+                header_up -Authorization
+                header_up -Cookie
+                header_up -X-Hawk-Identity
+            }
+        }
+        # Clients look here for a sign-in. Say there is none, instead of
+        # redirecting them to the Suite's.
+        @learnNoOAuth path /.well-known/oauth-protected-resource /.well-known/oauth-protected-resource/mcp /.well-known/oauth-authorization-server
+        respond @learnNoOAuth "Not found." 404
         route {
             authorize with suite
             import learn-proxy
