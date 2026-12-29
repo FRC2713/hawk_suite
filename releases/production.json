@@ -2,8 +2,8 @@
   "schema": 1,
   "apps": {
     "hawk-shop": {
-      "revision": "c546182beb984ccba92f6df2444f88e3497100cb",
-      "digest": "sha256:bc075886df819dae66a45de4b3c69e75711a038af07558b3706c6be988c0a1f6",
+      "revision": "043d7a0fc91f400087078104952a5454945f7d18",
+      "digest": "sha256:6609df4125c0046aa39563ca405935f684e60b51db759d4d45a761958647a719",
       "contract": 1
     },
     "hawk-mod": {
@@ -12,18 +12,18 @@
       "contract": 1
     },
     "hawk-bot": {
-      "revision": "f68ddbffa3954d7fb8f25dfca9036b92e122a3e0",
-      "digest": "sha256:23fe55ce949a3968088cc56bea79d98f7706fd4980a8dccebba44c9478ff6824",
+      "revision": "cf89ea1c487514fb9ba68515583e67d573ab0f11",
+      "digest": "sha256:f6272e722d581c7fb75b1540d67286fcce6f6137c9f9b7fcba11d1607a3eca6f",
       "contract": 1
     },
     "hawk-eye": {
-      "revision": "5f79a419bafc52cd3bb28cb29a796dcb2b0de2b2",
-      "digest": "sha256:64feb05580137ac518385819ae214340b4bf72e50d2529f2b68112f1c723ffdf",
+      "revision": "94876d681f31aa386c05829cc08ff90d07b2e7ac",
+      "digest": "sha256:8b2358b139cc6ede2ec5cff0792f6bcb74dca374e0a98a9101cee999285a27d4",
       "contract": 1
     },
     "hawk-learn": {
-      "revision": "ca80ed596d2c1abbe72ef36becddfeb2c6121e6a",
-      "digest": "sha256:f1d1eca1de0943e1177f0b41c86a4dc39f2d21260fd75e502ac10600e018cdd8",
+      "revision": "6a58cf8602992d3eea88331e9d754415f5bebe66",
+      "digest": "sha256:84dc5340fd0ec6f7eeb88272783aff435b3e7d7b5a364020d8c0b330576e52b0",
       "contract": 1
     },
     "hawk-cad": {
@@ -38,8 +38,8 @@
   },
   "sidecars": {
     "hawk-learn-runner": {
-      "revision": "ca80ed596d2c1abbe72ef36becddfeb2c6121e6a",
-      "digest": "sha256:d24e151c60435b0d6d3b9910487853d93207cdaa87adc5c319680a509d733255"
+      "revision": "6a58cf8602992d3eea88331e9d754415f5bebe66",
+      "digest": "sha256:09d2469516259c8382b9953113026800be8620fc768cc4abac13a4f4fd87181d"
     }
   }
 }
