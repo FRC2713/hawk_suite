@@ -15,6 +15,8 @@ must declare that setting in its `.hawk/app.json`. To end every connection:
 docker compose exec hawk-bot npm run oauth:revoke -- --all
 ```
 
+When someone leaves the team, [end their connections](hawk-eye-mcp-oauth.md#when-someone-leaves-the-team) in every app.
+
 ## Hawk Learn
 
 `https://learn.<domain>/mcp` needs no sign-in. It serves only the lessons, which

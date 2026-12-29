@@ -110,7 +110,7 @@ missing or rejected credentials have distinct recovery states in the app.
 Authenticated releases set `MCP_OAUTH_ENABLED=true` for Eye. Members add
 `https://scout.<domain>/mcp` to an MCP client, sign in with Slack, and approve
 the client to read scouting data, add reports and arrange the pick list
-(`reports:read`, `analysis:read`, `reports:write`, `picklist:write`). Connections last 7 days and
+(`reports:read`, `analysis:read`, `reports:write`, `picklist:write`). Connections last 90 days and
 can be ended at `/oauth/connections`. The design, routes and threat notes are
 in [hawk-eye-mcp-oauth.md](hawk-eye-mcp-oauth.md).
 
