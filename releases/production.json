@@ -2,8 +2,8 @@
   "schema": 1,
   "apps": {
     "hawk-shop": {
-      "revision": "043d7a0fc91f400087078104952a5454945f7d18",
-      "digest": "sha256:6609df4125c0046aa39563ca405935f684e60b51db759d4d45a761958647a719",
+      "revision": "ff5a6f5c5620c416a8b3dfa30e616b1771c25524",
+      "digest": "sha256:a9a959e436b7c96d9f29951ae3ee72c8789cd0fceb3e987e697729507dd806ad",
       "contract": 1
     },
     "hawk-mod": {
@@ -12,13 +12,13 @@
       "contract": 1
     },
     "hawk-bot": {
-      "revision": "cf89ea1c487514fb9ba68515583e67d573ab0f11",
-      "digest": "sha256:f6272e722d581c7fb75b1540d67286fcce6f6137c9f9b7fcba11d1607a3eca6f",
+      "revision": "a43b344aaeaf01ca15b063c38004769bb10822c2",
+      "digest": "sha256:b585e7b15870005973eed5fa12a1c97445b645f3fe49f5a5b2029af8e7548a42",
       "contract": 1
     },
     "hawk-eye": {
-      "revision": "94876d681f31aa386c05829cc08ff90d07b2e7ac",
-      "digest": "sha256:8b2358b139cc6ede2ec5cff0792f6bcb74dca374e0a98a9101cee999285a27d4",
+      "revision": "b9569b5f9d66d36a18e418b77a5bdf8f486aeee2",
+      "digest": "sha256:463941265ad55200ff0555f92dfec04b33871279123e45efdb5422ecc13de634",
       "contract": 1
     },
     "hawk-learn": {
@@ -27,8 +27,8 @@
       "contract": 1
     },
     "hawk-cad": {
-      "revision": "5131bac9c23bff44bdfb96874a085e47d26c5309",
-      "digest": "sha256:2d055c350f3d4ab31f51d71b234c0264814169817c5a11ddab316b0155207eb1",
+      "revision": "05bd2b58e293799521c9ae07e81f17e9eda855af",
+      "digest": "sha256:343dc7e096c2438ed34587ff5bcf34be942bf58c1baa66340ed5854173a41b49",
       "contract": 1
     }
   },
