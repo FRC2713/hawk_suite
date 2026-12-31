@@ -57,7 +57,9 @@ below) or by uploading a JSON file at `/reports/import/`; rebuilds and REST stil
 the proxy. `/health` remains public. See the
 [authentication gateway release guide](continuous-deployment.md#authentication-gateway-releases).
 
-Gated scouting routes are the event scouting tab, team scouting views, the
+Gated scouting routes are the event scouting tab, team scouting views, match
+details and match strategy pages (`/events/{eventKey}/matches/{matchKey}/` and
+`/events/{eventKey}/matches/{matchKey}/strategy/`), the
 event pick list page (`/events/{eventKey}/picklist/`) and its live state
 (`picklist.json`), and three exact POST actions with no query string:
 `/_actions/editPickList`, `/_actions/sharePickList`, and
@@ -72,8 +74,9 @@ POSTs to `/picklist` or `/picklist/` accept only the exact query
 `_action=joinPickList` or `_action=leavePickList`, with no extra or duplicate
 parameters. POST `/_actions/joinPickList`, `/_actions/leavePickList`, and
 `/_actions/postSharedPickListMessage` accept an optional trailing slash and no
-query string. GET/HEAD assets under `/_astro/` and `/brand/`, plus the favicon,
-also bypass login so partners can load the board.
+query string. GET/HEAD assets under `/_astro/` and `/brand/`, plus the favicon
+and offline service worker (`/sw.js`), also bypass login so partners and offline
+match strategy caches can load static assets.
 
 Eye validates the revocable share code, keeps it in an HttpOnly cookie, rate
 limits joining and chat, and exposes only shared lists, alliances, public

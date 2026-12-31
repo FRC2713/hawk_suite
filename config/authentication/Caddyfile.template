@@ -165,7 +165,7 @@ scout.__DOMAIN__ {
     # Static assets contain no scouting data and are needed by partner boards.
     @eyeAssets {
         method GET HEAD
-        path /_astro/* /brand/* /favicon.ico /favicon.svg
+        path /_astro/* /brand/* /favicon.ico /favicon.svg /sw.js
     }
     route @eyeAssets {
         import eye-proxy
@@ -204,7 +204,7 @@ scout.__DOMAIN__ {
     }
     @events {
         method GET HEAD
-        path_regexp events ^/(events/[0-9]{4}[a-z0-9]+(/(teams/[1-9][0-9]{0,4}|updates[.]json|picklist|picklist[.]json))?|teams/[1-9][0-9]{0,4})/?$
+        path_regexp events ^/(events/[0-9]{4}[a-z0-9]+(/(teams/[1-9][0-9]{0,4}|matches/[0-9]{4}[a-z0-9]+_(qm[0-9]+|(ef|qf|sf|f)[0-9]+m[0-9]+)(/strategy)?|updates[.]json|picklist|picklist[.]json))?|teams/[1-9][0-9]{0,4})/?$
     }
     route @events {
         import eye-protected

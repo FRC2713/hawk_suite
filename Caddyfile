@@ -63,14 +63,14 @@ scout.{$DOMAIN} {
 	encode zstd gzip
 	@docs {
 		method GET HEAD
-		path / /docs/* /_astro/* /pagefind/* /brand/* /favicon.ico /favicon.svg /health
+		path / /docs/* /_astro/* /pagefind/* /brand/* /favicon.ico /favicon.svg /sw.js /health
 	}
 	handle @docs {
 		reverse_proxy hawk-eye:3000
 	}
 	@eventViews {
 		method GET HEAD
-		path_regexp eventViews ^/(events/[0-9]{4}[a-z0-9]+(/(teams/[1-9][0-9]{0,4}|updates[.]json))?|teams/[1-9][0-9]{0,4})/?$
+		path_regexp eventViews ^/(events/[0-9]{4}[a-z0-9]+(/(teams/[1-9][0-9]{0,4}|matches/[0-9]{4}[a-z0-9]+_(qm[0-9]+|(ef|qf|sf|f)[0-9]+m[0-9]+)(/strategy)?|updates[.]json))?|teams/[1-9][0-9]{0,4})/?$
 	}
 	handle @eventViews {
 		reverse_proxy hawk-eye:3000
