@@ -253,9 +253,11 @@ HTTPServer(('0.0.0.0',3000), Handler).serve_forever()
             check(status == 200 and 'X-Hawk-Identity' not in json.loads(body), 'Shop strips forged identity')
             check('https://shop.__DOMAIN__/' in (ROOT/'config/authentication/portal.template').read_text(), 'Shop card retained in native authenticated portal')
             check(request('scout','/api/write','POST',{'Cookie':'AUTHP_ACCESS_TOKEN='+valid})[0] == 503,'Eye writes remain unavailable')
-            for path in ('/events/2026casj/picklist/', '/events/2026casj/picklist.json?since=3'):
+            for path in ('/events/2026casj/picklist/', '/events/2026casj/picklist.json?since=3',
+                         '/events/2026casj/matches/2026casj_qm10/', '/events/2026casj/matches/2026casj_qm10/strategy/'):
                 check(request('scout',path,headers=signed)[0] == 200,'Eye forwards signed GET '+path)
                 check(request('scout',path)[0] in (302,303,307,401,403),'Eye gates anonymous GET '+path)
+            check(request('scout','/sw.js')[0] == 200, 'Eye serves static service worker /sw.js')
             for action in ('editPickList','sharePickList','postPickListMessage'):
                 for suffix in ('', '/'):
                     path = '/_actions/'+action+suffix

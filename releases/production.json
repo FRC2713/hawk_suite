@@ -17,8 +17,8 @@
       "contract": 1
     },
     "hawk-eye": {
-      "revision": "b9569b5f9d66d36a18e418b77a5bdf8f486aeee2",
-      "digest": "sha256:463941265ad55200ff0555f92dfec04b33871279123e45efdb5422ecc13de634",
+      "revision": "b49599b95e2a66ae0237e00884f8cbfff758235a",
+      "digest": "sha256:3abc0eeae4dacc875da42797d4501616dddb485f69542cf8d0857772a864ca48",
       "contract": 1
     },
     "hawk-learn": {
