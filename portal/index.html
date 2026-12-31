@@ -65,14 +65,17 @@
         <h2>Hawk CAD</h2>
         <p>Off-the-shelf parts and their CAD files.</p>
       </a>
+      <a class="app" id="calibration" href="#">
+        <h2>Hawk Cal</h2>
+        <p>Calibrate cameras for PhotonVision in your browser.</p>
+      </a>
     </div>
     <footer>
       Built by <a href="https://github.com/FRC2713">FRC 2713 Red Hawk Robotics</a>
     </footer>
   </main>
   <script>
-    // The portal is served at apps.<domain>; the apps are siblings at
-    // shop./mod./bot./scout./learn./cad.<domain>, so drop this page's own "apps." label first.
+    // Drop the portal's "apps." prefix to build sibling subdomain links.
     const host = window.location.host.replace(/^apps\./, '');
     const proto = window.location.protocol;
     document.getElementById('shop').href = `${proto}//shop.${host}`;
@@ -81,6 +84,7 @@
     document.getElementById('scout').href = `${proto}//scout.${host}/`;
     document.getElementById('learn').href = `${proto}//learn.${host}/`;
     document.getElementById('cad').href = `${proto}//cad.${host}/`;
+    document.getElementById('calibration').href = `${proto}//calibration.${host}/`;
   </script>
 </body>
 </html>
