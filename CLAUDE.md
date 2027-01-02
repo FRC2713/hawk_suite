@@ -105,6 +105,10 @@ Don't reintroduce offline/pit mode as a supported path.
 Hawk Eye stores SQLite at `/data/app.db` in `hawk_eye_data`, listens on 3000,
 and exposes `/health`. Its release contract is `.hawk/app.json` in its app repo.
 
+Hawk Learn stores student progress at `/data/progress.db` in `hawk_learn_data`.
+Its sandbox, `hawk-learn-runner`, stores nothing. `DATABASES` in
+`scripts/release.py` names every app's database; an app listed there is backed up.
+
 ## Invariants
 
 1. All config via environment variables or mounted files — **never bake

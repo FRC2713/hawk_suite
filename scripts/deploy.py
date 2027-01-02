@@ -13,7 +13,7 @@ import tarfile
 import tempfile
 import time
 from datetime import datetime, timezone
-from release import APPS, APP_DB, LOG_LINK, LOG_LINK_IMAGE, STATEFUL_APPS, image, sidecar_image, validate, auth_image
+from release import APPS, DATABASES, LOG_LINK, LOG_LINK_IMAGE, image, sidecar_image, validate, auth_image
 from auth_config import prepare as prepare_auth, prepare_link
 from backup_auth import backup_tag
 
@@ -154,6 +154,59 @@ def volume_is_empty(volume, ref):
     return result.returncode == 0
 
 
+def service_containers(app, project):
+    return output(['docker', 'ps', '--all', '--filter', 'label=com.docker.compose.project=' + project,
+                   '--filter', 'label=com.docker.compose.service=' + app, '--format', '{{.ID}}']).splitlines()
+
+
+def snapshot(cid, app, snapshot_id, dest):
+    """Copy a running app's database to dest with SQLite's backup API."""
+    target = f'/data/.hawk-backup-{snapshot_id}.db'
+    # Open read-only: never initialize migrations in the old application.
+    if app == 'hawk-learn':
+        # Learn has no dependencies of its own. It uses Node's built-in SQLite.
+        script = "const s=require('node:sqlite');const d=new s.DatabaseSync(process.argv[1],{readOnly:true});s.backup(d,process.argv[2]).then(()=>d.close()).catch(()=>process.exit(1));"
+        arguments = []
+    else:
+        script = "let D;for(const m of process.argv[3].split(',')){try{D=require(m);break}catch{}}const d=new D(process.argv[1],{readonly:true,fileMustExist:true});d.backup(process.argv[2]).then(()=>d.close()).catch(()=>process.exit(1));"
+        # Shop before its Astro release bundled the driver under .output.
+        arguments = ['./.output/server/node_modules/better-sqlite3,better-sqlite3' if app == 'hawk-shop' else 'better-sqlite3']
+    run(['docker', 'exec', cid, 'node', '-e', script, '/data/' + DATABASES[app], target, *arguments],
+        stdout=subprocess.DEVNULL)
+    try:
+        run(['docker', 'cp', cid + ':' + target, str(dest)], stdout=subprocess.DEVNULL)
+    finally:
+        run(['docker', 'exec', cid, 'node', '-e', 'require("node:fs").unlinkSync(process.argv[1])', target])
+
+
+def carry_over_learn_progress(compose, state, project='hawk-suite'):
+    """Move student progress into Hawk Learn's volume the first time it has one.
+
+    Learn used to keep progress.db in the container itself, so replacing the
+    container erased it. This does nothing once Learn runs with its volume, and
+    can be removed after that release is live. Returns whether it copied.
+    """
+    ids = service_containers('hawk-learn', project)
+    if not ids:
+        return False
+    if len(ids) != 1:
+        raise ValueError('ambiguous existing service: hawk-learn')
+    mounts = output(['docker', 'inspect', '--format', '{{range .Mounts}}{{println .Destination}}{{end}}', ids[0]])
+    if '/data' in mounts.splitlines():
+        return False
+    # Never replace progress the volume already holds.
+    script = ('const fs=require("node:fs"),to="/data/progress.db";const data=fs.readFileSync(0);'
+              'if(!fs.existsSync(to)){fs.writeFileSync(to+".new",data);fs.renameSync(to+".new",to)}')
+    with tempfile.TemporaryDirectory(dir=state) as scratch:
+        copy = Path(scratch) / 'progress.db'
+        snapshot(ids[0], 'hawk-learn', 'carry-over', copy)
+        with copy.open('rb') as file:
+            # The new service definition supplies the volume, image and user.
+            run(compose + ['run', '--rm', '--no-deps', '-T', '--entrypoint', 'node', 'hawk-learn', '-e', script],
+                stdin=file, stdout=subprocess.DEVNULL)
+    return True
+
+
 def backup(state, backup_id, key, release, project="hawk-suite"):
     """Use the currently running images to back up the pre-migration schema."""
     dest = state / 'backups'
@@ -161,9 +214,8 @@ def backup(state, backup_id, key, release, project="hawk-suite"):
     with tempfile.TemporaryDirectory(dir=state) as scratch:
         scratch = Path(scratch)
         found = []
-        for app in STATEFUL_APPS:
-            ids = output(['docker', 'ps', '--all', '--filter', 'label=com.docker.compose.project=' + project,
-                          '--filter', 'label=com.docker.compose.service=' + app, '--format', '{{.ID}}']).splitlines()
+        for app in DATABASES:
+            ids = service_containers(app, project)
             if not ids:
                 volume = app.replace('-', '_') + '_data'
                 orphaned = output(['docker', 'volume', 'ls', '--filter', 'label=com.docker.compose.project=' + project,
@@ -177,18 +229,9 @@ def backup(state, backup_id, key, release, project="hawk-suite"):
             if len(ids) != 1:
                 raise ValueError('ambiguous existing service: ' + app)
             cid = ids[0]
-            target = f'/data/.hawk-backup-{backup_id}.db'
-            # Shop before its Astro release bundled the driver under .output.
-            module = './.output/server/node_modules/better-sqlite3,better-sqlite3' if app == 'hawk-shop' else 'better-sqlite3'
-            # Open read-only: never initialize migrations in the old application.
-            script = "let D;for(const m of process.argv[1].split(',')){try{D=require(m);break}catch{}}const d=new D('/data/'+process.argv[2]+'.db',{readonly:true,fileMustExist:true});d.backup(process.argv[3]).then(()=>d.close()).catch(()=>process.exit(1));"
-            run(['docker', 'exec', cid, 'node', '-e', script, module, 'app' if app in APP_DB else app, target], stdout=subprocess.DEVNULL)
-            try:
-                run(['docker', 'cp', cid + ':' + target, str(scratch / (app + '.db'))], stdout=subprocess.DEVNULL)
-                if app == 'hawk-shop':
-                    run(['docker', 'cp', cid + ':/data/uploads', str(scratch / 'uploads')], stdout=subprocess.DEVNULL)
-            finally:
-                run(['docker', 'exec', cid, 'node', '-e', 'require("node:fs").unlinkSync(process.argv[1])', target])
+            snapshot(cid, app, backup_id, scratch / (app + '.db'))
+            if app == 'hawk-shop':
+                run(['docker', 'cp', cid + ':/data/uploads', str(scratch / 'uploads')], stdout=subprocess.DEVNULL)
             found.append(app)
         if not found:
             return None
@@ -305,6 +348,7 @@ def main(stack, target, request):
             run(['docker', 'run', '--rm', '-e', 'DOMAIN=' + values['DOMAIN'], '-v', str(target / 'Caddyfile') + ':/etc/caddy/Caddyfile:ro',
                  'caddy:2-alpine', 'caddy', 'validate', '--config', '/etc/caddy/Caddyfile', '--adapter', 'caddyfile'])
         saved = backup(state, release_id, values['BACKUP_ENCRYPTION_KEY'], release)
+        carry_over_learn_progress(compose, state)
         # Applying migrations is the point after which image-only recovery may
         # be unsafe. Do not silently restore a database or restart an older image.
         applied = True
