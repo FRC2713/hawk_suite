@@ -220,58 +220,20 @@ before the suite overlay sets it.
 
 ### Gateway routes
 
-Add two snippets to `config/authentication/Caddyfile.template`. Both strip
-cookies, so Eye never sees a gateway session on these routes.
+The `scout` block in `config/authentication/Caddyfile.template` imports the shared
+`mcp-oauth-public` snippet, as Shop, Bot and CAD do. It covers the public OAuth and
+MCP routes and strips cookies, so Eye never sees a gateway session on them. Only
+`/mcp` keeps the caller's bearer token, the one credential it accepts.
+
+Consent and connected apps need a signed-in member, so Eye's block adds:
 
 ```caddyfile
-(eye-oauth-proxy) {
-    reverse_proxy hawk-eye:3000 {
-        header_up -Authorization
-        header_up -Cookie
-        header_up -X-Hawk-Identity
-    }
-}
-(eye-mcp-proxy) {
-    # The bearer token is the only credential /mcp accepts.
-    reverse_proxy hawk-eye:3000 {
-        header_up -Cookie
-        header_up -X-Hawk-Identity
-    }
-}
-```
-
-In the `scout` block, before the 503 fallback:
-
-```caddyfile
-@eyeOAuthMetadata {
-    method GET HEAD
-    path /.well-known/oauth-protected-resource /.well-known/oauth-protected-resource/mcp /.well-known/oauth-authorization-server
-}
-route @eyeOAuthMetadata {
-    import eye-oauth-proxy
-}
-@eyeOAuthPublic {
-    method POST
-    path /oauth/register /oauth/token /oauth/revoke
-    expression {http.request.uri.query} == ''
-}
-route @eyeOAuthPublic {
-    import eye-oauth-proxy
-}
 @eyeOAuthMember {
     method GET HEAD POST
     path /oauth/authorize /oauth/connections
 }
 route @eyeOAuthMember {
     import eye-protected
-}
-@eyeMcp {
-    method POST GET DELETE
-    path /mcp
-    expression {http.request.uri.query} == ''
-}
-route @eyeMcp {
-    import eye-mcp-proxy
 }
 ```
 

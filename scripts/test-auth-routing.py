@@ -54,8 +54,8 @@ def main():
         (directory/'Caddyfile.maintenance').write_text((ROOT/'config/authentication/Caddyfile.maintenance').read_text().replace('__DOMAIN__','suite.test'))
         for template in ('login.template', 'portal.template'):
             (directory/template).write_bytes((ROOT/'config/authentication'/template).read_bytes())
-        (directory/'backend.py').write_text('''from http.server import BaseHTTPRequestHandler, HTTPServer
-import json, threading
+        (directory/'backend.py').write_text('''from http.server import BaseHTTPRequestHandler, HTTPServer, ThreadingHTTPServer
+import json, threading, time
 class Handler(BaseHTTPRequestHandler):
  def log_message(self, *args): pass
  def do_GET(self):
@@ -72,6 +72,11 @@ class Handler(BaseHTTPRequestHandler):
     '/.well-known/oauth-authorization-server'):
     self.send_response(404); self.end_headers(); self.wfile.write(b'Log server fixture 404'); return
   self.send_response(200)
+  if 'X-Fixture-Stream' in self.headers:
+   # Shop's live updates, held open after the first event.
+   self.send_header('Content-Type', 'text/event-stream')
+   self.send_header('Cache-Control', 'no-cache, no-transform'); self.end_headers()
+   self.wfile.write(b'event: ready\\n\\n'); self.wfile.flush(); time.sleep(5); return
   if 'X-Fixture-Large' in self.headers:
    self.send_header('Content-Type', 'text/html; charset=utf-8'); self.end_headers()
    self.wfile.write(b'<p>row</p>' * 1000); return
@@ -83,7 +88,7 @@ class Handler(BaseHTTPRequestHandler):
  do_PUT = do_GET
 for port in (8750, 9494):
  threading.Thread(target=HTTPServer(('0.0.0.0',port), Handler).serve_forever, daemon=True).start()
-HTTPServer(('0.0.0.0',3000), Handler).serve_forever()
+ThreadingHTTPServer(('0.0.0.0',3000), Handler).serve_forever()
 ''')
         docker('network', 'create', name)
         try:
@@ -187,23 +192,41 @@ HTTPServer(('0.0.0.0',3000), Handler).serve_forever()
                 status, _, body = request(host, path, headers=forged)
                 received = {k.lower(): v for k,v in json.loads(body).items()}
                 check(status == 200 and not any(k.lower() in received for k in forged), host+' clears identity on bypass')
-            def encoding(path, method='GET', accept='gzip'):
+            def encoding(host, path, method='GET', accept='gzip'):
                 connection = http.client.HTTPConnection('127.0.0.1', port, timeout=3)
                 try:
-                    connection.request(method, path, headers={'Host':'scout.suite.test:8080', **signed,
+                    connection.request(method, path, headers={'Host':host+'.suite.test:8080', **signed,
                                        'X-Fixture-Large':'1', 'Accept-Encoding':accept})
                     response = connection.getresponse()
                     body = response.read()
                     return response.status, response.getheader('Content-Encoding'), body
                 finally:
                     connection.close()
-            for path in ('/', '/events/2026necmp/', '/_astro/app.js', '/picklist/'):
-                status, coding, body = encoding(path)
-                check(status == 200 and coding == 'gzip' and gzip.decompress(body) == b'<p>row</p>' * 1000,
-                      'Eye compresses '+path)
-                check(encoding(path, accept='identity')[:2] == (200, None), 'Eye honors identity for '+path)
-            for path, method in (('/mcp','POST'), ('/oauth/token','POST'), ('/.well-known/oauth-authorization-server','GET')):
-                check(encoding(path, method)[:2] == (200, None), 'Eye leaves '+path+' uncompressed')
+            for host, paths in (('scout', ('/', '/events/2026necmp/', '/_astro/app.js', '/picklist/')),
+                                ('shop', ('/', '/_astro/app.js', '/api/kanban/cards')),
+                                ('cad', ('/', '/models/1', '/_astro/app.js')),
+                                ('learn', ('/', '/assets/index.js', '/api/progress'))):
+                for path in paths:
+                    status, coding, body = encoding(host, path)
+                    check(status == 200 and coding == 'gzip' and gzip.decompress(body) == b'<p>row</p>' * 1000,
+                          host+' compresses '+path)
+                    check(encoding(host, path, accept='identity')[:2] == (200, None), host+' honors identity for '+path)
+            for host in ('scout', 'shop', 'bot', 'cad'):
+                for path, method in (('/mcp','POST'), ('/oauth/token','POST'), ('/.well-known/oauth-authorization-server','GET')):
+                    check(encoding(host, path, method)[:2] == (200, None), host+' leaves '+path+' uncompressed')
+            check(encoding('learn', '/mcp', 'POST')[:2] == (200, None), 'learn leaves /mcp uncompressed')
+            for path, method in (('/auth/embed/exchange','POST'), ('/auth/embed/session','GET')):
+                check(encoding('shop', path, method)[:2] == (200, None), 'shop leaves '+path+' uncompressed')
+            # Live updates must arrive as they happen, not once a buffer fills.
+            connection = http.client.HTTPConnection('127.0.0.1', port, timeout=3)
+            try:
+                connection.request('GET', '/api/kanban/events', headers={'Host':'shop.suite.test:8080', **signed,
+                                   'X-Fixture-Stream':'1', 'Accept-Encoding':'gzip, zstd'})
+                response = connection.getresponse()
+                check(response.getheader('Content-Encoding') is None and response.readline() == b'event: ready\n',
+                      'shop streams live updates immediately and uncompressed')
+            finally:
+                connection.close()
             for host in ('mod','bot'):
                 for path, method in [('/slack/events','POST'),('/slack/oauth_redirect','GET'),('/health','GET')]:
                     check(request(host,path,method)[0] == 200,host+' forwards exact '+method+' '+path)
