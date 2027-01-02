@@ -216,9 +216,12 @@ services:
       PORT: 3000
       APP_URL: ${HAWK_LEARN_APP_URL:-https://learn.${DOMAIN}}
       RUNNER_URL: http://hawk-learn-runner:4000
+    volumes:
+      # Which lessons each student has finished.
+      - hawk_learn_data:/data
     depends_on:
       - hawk-learn-runner
-    # Stateless web/API container; the image carries its own HEALTHCHECK against /health.
+    # The image carries its own HEALTHCHECK against /health.
 
   hawk-learn-runner:
     networks: [learn_runner]
@@ -244,6 +247,7 @@ volumes:
   hawk_bot_data:
   hawk_eye_data:
   hawk_cad_data:
+  hawk_learn_data:
 
 # Each backend shares a network only with Caddy; outbound API access remains enabled.
 # learn_runner is internal-only so student code has no internet or sibling-app route.

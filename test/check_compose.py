@@ -40,7 +40,8 @@ assert learn['environment'] == {
     'RUNNER_URL': 'http://hawk-learn-runner:4000',
 }
 assert 'ports' not in learn
-assert not learn.get('volumes')
+assert learn['volumes'][0]['source'] == 'hawk_learn_data'
+assert learn['volumes'][0]['target'] == '/data'
 
 runner = services['hawk-learn-runner']
 assert set(runner['networks']) == {'learn_runner'}

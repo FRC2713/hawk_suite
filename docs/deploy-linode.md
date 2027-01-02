@@ -306,6 +306,7 @@ These app volumes hold state:
 | `hawk_bot_data`   | hawk-bot's workspace install token and its settings table   |
 | `hawk_eye_data`   | Hawk Eye SQLite database, `/data/app.db` |
 | `hawk_cad_data`   | Hawk CAD SQLite database, `/data/app.db`. Its CAD files are in Google Drive |
+| `hawk_learn_data` | Hawk Learn's SQLite database, `/data/progress.db`: which lessons each student has finished |
 
 `hawk_bot_data` is the one you can afford to lose: an admin reinstalling and a
 coach re-entering a couple of settings recreates it. Back up the other app volumes. See [hawk-eye.md](hawk-eye.md) for Hawk Eye.

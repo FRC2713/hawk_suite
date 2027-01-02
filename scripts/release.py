@@ -6,9 +6,15 @@ import re
 from pathlib import Path
 
 APPS = ('hawk-shop', 'hawk-mod', 'hawk-bot', 'hawk-eye', 'hawk-learn', 'hawk-cad')
-STATEFUL_APPS = ('hawk-shop', 'hawk-mod', 'hawk-bot', 'hawk-eye', 'hawk-cad')
-# Apps whose database is /data/app.db. The others name it after themselves.
-APP_DB = ('hawk-eye', 'hawk-cad')
+# Each app's SQLite file in its /data volume. Every app here is in the encrypted backup.
+DATABASES = {
+    'hawk-shop': 'hawk-shop.db',
+    'hawk-mod': 'hawk-mod.db',
+    'hawk-bot': 'hawk-bot.db',
+    'hawk-eye': 'app.db',
+    'hawk-cad': 'app.db',
+    'hawk-learn': 'progress.db',
+}
 SIDECARS = {'hawk-learn-runner': 'hawk-learn'}
 # The WireGuard link to Hawk Log Server, deployed only while HAWK_LOG_WG_PEER
 # is set (docs/hawk-log-server.md). A third-party image, wg-quick under OpenRC, pinned

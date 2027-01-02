@@ -149,6 +149,10 @@ class TransactionTests(unittest.TestCase):
         self.values = dict(DOMAIN='example.org', TOKEN_ENCRYPTION_KEY='ORIGINAL', HAWK_BOT_TOKEN_ENCRYPTION_KEY='bot',
                            HAWK_BOT_GOOGLE_SERVICE_ACCOUNT_KEY_BASE64='google', BACKUP_ENCRYPTION_KEY='b' * 44)
         self.request = dict(suite_sha='1' * 40, env=self.values)
+        # test/backup-integration.py runs the real one against containers.
+        carry = patch.object(deploy, 'carry_over_learn_progress', return_value=False)
+        self.carry = carry.start()
+        self.addCleanup(carry.stop)
 
     def test_encryption_key_guard_never_mutates_environment(self):
         self.values['TOKEN_ENCRYPTION_KEY'] = 'CHANGED'
@@ -260,6 +264,32 @@ class TransactionTests(unittest.TestCase):
         self.assertTrue((self.stack / '.deploy/failed.json').exists())
         self.assertFalse((self.stack / '.deploy/current.json').exists())
         self.assertFalse(any('prune' in arg for event in events for arg in event))
+
+    def test_learn_progress_moves_after_backup_and_before_containers_are_replaced(self):
+        data = release()
+        outputs = [json.dumps({'services': {app: {'environment': {}} for app in APPS}})]
+        for app in APPS:
+            outputs += [data['apps'][app]['revision'], json.dumps(dict(name=app, schema=1, required_env=[], optional_env=[]))]
+        events = []
+        self.carry.side_effect = lambda *args: events.append('carry')
+        with patch.object(deploy, 'output', side_effect=outputs), patch.object(deploy, 'check_containers'), \
+                patch.object(deploy, 'run', side_effect=lambda args, **kwargs: 'up' in args and events.append('up')), \
+                patch.object(deploy, 'backup', side_effect=lambda *args: events.append('backup')):
+            deploy.main(self.stack, self.target, self.request)
+        self.assertEqual(events, ['backup', 'carry', 'up'])
+
+    def test_failed_progress_copy_stops_before_apply(self):
+        data = release()
+        outputs = [json.dumps({'services': {app: {'environment': {}} for app in APPS}})]
+        for app in APPS:
+            outputs += [data['apps'][app]['revision'], json.dumps(dict(name=app, schema=1, required_env=[], optional_env=[]))]
+        self.carry.side_effect = RuntimeError('copy failed')
+        with patch.object(deploy, 'output', side_effect=outputs), patch.object(deploy, 'run') as run, \
+                patch.object(deploy, 'backup', return_value='encrypted-backup'):
+            with self.assertRaises(RuntimeError):
+                deploy.main(self.stack, self.target, self.request)
+        self.assertFalse(any('up' in call.args[0] for call in run.call_args_list))
+        self.assertFalse((self.stack / '.deploy/failed.json').exists())
 
     def test_bot_credential_rotation_promotes_a_secret_free_receipt(self):
         self.values['HAWK_BOT_TOKEN_ENCRYPTION_KEY'] = 'rotated-bot-key'

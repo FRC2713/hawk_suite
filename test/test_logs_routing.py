@@ -107,6 +107,7 @@ class LogsDeployTests(unittest.TestCase):
                 patch.object(deploy, 'prepare_auth', return_value={'HAWK_AUTH_PUBLIC_KEY_BASE64': 'UFVCTElDLUtFWQ=='}) as prepare_auth, \
                 patch.object(deploy.subprocess, 'run', return_value=subprocess.CompletedProcess([], 0, PEER + '\t1704067200\n')), \
                 patch.object(deploy, 'backup', return_value=None), \
+                patch.object(deploy, 'carry_over_learn_progress', return_value=False), \
                 patch.object(deploy, 'check_containers') as check:
             deploy.main(stack, target, request)
         pull = next(args for args in runs if 'pull' in args)
