@@ -78,6 +78,32 @@ jobs:
       - name: Exercise encrypted backup and recovery with disposable volumes
         run: python3 test/backup-integration.py
 
+  hawk-kit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: packages/hawk-kit
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: packages/hawk-kit/package-lock.json
+      - run: npm ci
+      - run: npm run typecheck
+      - run: npm test
+      - name: Check that the committed build is current
+        run: |
+          rm -rf dist
+          npm run compile
+          git add --intent-to-add dist
+          git diff --exit-code -- dist || {
+            echo "::error::dist/ is out of date. Run npm run compile in packages/hawk-kit and commit it."
+            exit 1
+          }
+
   authentication:
     runs-on: ubuntu-24.04
     timeout-minutes: 30

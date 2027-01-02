@@ -7,7 +7,8 @@ Four Red Hawk Robotics apps — [hawk-shop](https://github.com/FRC2713/hawk-shop
 Compose stack behind automatic HTTPS, so a team can run them on a single cheap
 VPS.
 
-This repo contains no application code. It is the orchestration layer: a
+Apart from [`packages/hawk-kit`](packages/hawk-kit/README.md), server code the
+apps share, this repo contains no application code. It is the orchestration layer: a
 compose file that pulls each app's published container image, a Caddy config
 that routes a subdomain to each, environment templates, and setup tooling.
 

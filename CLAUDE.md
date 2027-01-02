@@ -5,9 +5,9 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 ## What this repo is
 
 hawk_suite is the **orchestration layer** that packages four FRC 2713 (Red Hawk
-Robotics) apps for self-hosting on a single Linode. It contains **no
-application code** — only a Docker Compose stack, reverse-proxy config, env
-templates, cloud-init user-data, and shell tooling.
+Robotics) apps for self-hosting on a single Linode. Apart from one small shared
+package, it contains **no application code** — only a Docker Compose stack,
+reverse-proxy config, env templates, cloud-init user-data, and shell tooling.
 
 The apps live in their own repos and publish container images to GHCR:
 
@@ -26,7 +26,13 @@ own releases there. The suite runs the Linode's end of the WireGuard link to it
 (the `hawk-log-server-link` service, a pinned WireGuard image) and routes `logs.<domain>`
 through that. Read `docs/hawk-log-server.md` before changing either.
 
-Implication: bugs in an app's *behavior* belong in that app's repo, not here.
+The one piece of app code here is `packages/hawk-kit`: the MCP OAuth server,
+gateway identity check and migration runner that the apps share. Apps pin it by
+commit, so merging a change to it changes no app until that app's own pull
+request moves the pin. Read its `README.md` before changing it, and commit its
+rebuilt `dist/`.
+
+Otherwise, bugs in an app's *behavior* belong in that app's repo, not here.
 This repo owns routing, wiring, env plumbing, and the deploy/update experience.
 
 Scope is deliberately these apps. Read `docs/hawk-cad.md` before changing
