@@ -11,6 +11,7 @@ import {
   createOAuth,
   redirectLabel,
   redirectMatches,
+  revokeConnections,
   validRedirectUri,
 } from "../src/oauth.ts";
 
@@ -322,7 +323,7 @@ for (const storedTimes of ["milliseconds", "iso"] as const)
     });
 
     test("the member, the app or an operator can end a connection", async () => {
-      const { oauth, form, connect } = setup(storedTimes);
+      const { oauth, conn, form, connect } = setup(storedTimes);
       const live = (token: string) =>
         oauth.principalForAccessToken(token, now) !== undefined;
 
@@ -350,11 +351,11 @@ for (const storedTimes of ["milliseconds", "iso"] as const)
       assert.equal(live(byApp.tokens.access_token), false);
 
       assert.equal(
-        oauth.revokeCommand(["--subject", bob], now),
+        revokeConnections(conn, storedTimes, ["--subject", bob], now),
         "Revoked 0 MCP connections.",
       );
       assert.equal(
-        oauth.revokeCommand(["--subject", alice], now),
+        revokeConnections(conn, storedTimes, ["--subject", alice], now),
         "Revoked 1 MCP connection.",
       );
       assert.equal(live(other.tokens.access_token), false);
@@ -365,7 +366,10 @@ for (const storedTimes of ["milliseconds", "iso"] as const)
         ["--all", alice],
         ["--subject", alice, "--all"],
       ])
-        assert.throws(() => oauth.revokeCommand(args, now), /Usage/);
+        assert.throws(
+          () => revokeConnections(conn, storedTimes, args, now),
+          /Usage/,
+        );
     });
 
     test("rate limits refill, and cleanup keeps replay detection", async () => {

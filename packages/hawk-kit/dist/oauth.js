@@ -327,17 +327,6 @@ export function createOAuth(options) {
      * (RFC 9728 section 5.1), and whether the token it sent was refused. */
     const signInChallenge = (request) => `Bearer resource_metadata="${resourceMetadataUrl()}", scope="${oauthScopes.join(" ")}"` +
         (request.headers.has("authorization") ? ', error="invalid_token"' : "");
-    /** The `oauth:revoke` command: `--subject slack:<team>:<user>` or `--all`. */
-    function revokeCommand(args, now = Date.now()) {
-        const [flag, subject, ...rest] = args;
-        const everyone = flag === "--all" && subject === undefined;
-        const one = flag === "--subject" &&
-            /^slack:T[A-Z0-9]+:[UW][A-Z0-9]+$/.test(subject ?? "");
-        if (rest.length || !(everyone || one))
-            throw new Error("Usage: npm run oauth:revoke -- --subject slack:<team>:<user> | --all");
-        const count = store.revokeGrants(everyone ? null : subject, now);
-        return `Revoked ${count} MCP connection${count === 1 ? "" : "s"}.`;
-    }
     return {
         audit: store.audit,
         authorizationServerMetadata,
@@ -354,7 +343,6 @@ export function createOAuth(options) {
         register,
         resourceMetadataUrl,
         revoke,
-        revokeCommand,
         revokeGrants: store.revokeGrants,
         signInChallenge,
         startAuthorization,
@@ -362,4 +350,22 @@ export function createOAuth(options) {
         takeRateToken: store.takeRateToken,
         token,
     };
+}
+/** The `oauth:revoke` command, for a script that opens the database itself:
+ * `--subject slack:<team>:<user>` or `--all`. Returns what to print. */
+export function revokeConnections(database, storedTimes, args, now = Date.now()) {
+    const [flag, subject, ...rest] = args;
+    const everyone = flag === "--all" && subject === undefined;
+    const one = flag === "--subject" &&
+        /^slack:T[A-Z0-9]+:[UW][A-Z0-9]+$/.test(subject ?? "");
+    if (rest.length || !(everyone || one))
+        throw new Error("Usage: npm run oauth:revoke -- --subject slack:<team>:<user> | --all");
+    const { revokeGrants } = createStore({
+        database: () => database,
+        storedTimes,
+        tokenPrefix: "",
+        clientPrefix: "",
+    });
+    const count = revokeGrants(everyone ? null : subject, now);
+    return `Revoked ${count} MCP connection${count === 1 ? "" : "s"}.`;
 }

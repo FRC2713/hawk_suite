@@ -41,6 +41,9 @@ export const oauth = createOAuth({
 });
 ```
 
+An app's `oauth:revoke` script opens the database and prints what
+`revokeConnections(db, storedTimes, process.argv.slice(2))` returns.
+
 The app still owns its `oauth_*` tables and migration, its consent page, and the
 routes that call these functions. Once people have connected, do not change
 `tokenPrefix`, `storedTimes`, or the names of its scopes: that breaks every saved

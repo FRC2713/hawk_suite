@@ -1,4 +1,5 @@
 import { redirectLabel, redirectMatches, validRedirectUri } from "./redirect-uris.ts";
+import type { Database } from "./database.ts";
 import { type StoreOptions } from "./oauth-store.ts";
 export { redirectLabel, redirectMatches, validRedirectUri };
 export { ACCESS_TTL, CODE_TTL, GRANT_TTL, PENDING_TTL, UNUSED_CLIENT_TTL, newSecret, sha256, type AuditFields, type Connection, type OAuthPrincipal, } from "./oauth-store.ts";
@@ -49,7 +50,6 @@ export declare function createOAuth<const Scope extends string>(options: OAuthOp
     register: (request: Request, now?: number) => Promise<Response>;
     resourceMetadataUrl: () => string;
     revoke: (request: Request, now?: number) => Promise<Response>;
-    revokeCommand: (args: string[], now?: number) => string;
     revokeGrants: (subject: string | null, now: number) => number;
     signInChallenge: (request: Request) => string;
     startAuthorization: (params: URLSearchParams, subject: string, now?: number) => AuthorizeView<Scope>;
@@ -57,3 +57,6 @@ export declare function createOAuth<const Scope extends string>(options: OAuthOp
     takeRateToken: (bucket: string, capacity: number, refillMs: number, now: number) => boolean;
     token: (request: Request, now?: number) => Promise<Response>;
 };
+/** The `oauth:revoke` command, for a script that opens the database itself:
+ * `--subject slack:<team>:<user>` or `--all`. Returns what to print. */
+export declare function revokeConnections(database: Database, storedTimes: StoreOptions["storedTimes"], args: string[], now?: number): string;
