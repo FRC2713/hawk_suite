@@ -16,6 +16,7 @@ apps.{$DOMAIN} {
 }
 
 shop.{$DOMAIN} {
+	encode zstd gzip
 	reverse_proxy hawk-shop:3000 {
 		# hawk-shop builds absolute redirects from the request rather than from
 		# APP_URL, and this proxy talks to it over plain HTTP, so it emits
@@ -38,6 +39,7 @@ bot.{$DOMAIN} {
 }
 
 learn.{$DOMAIN} {
+	encode zstd gzip
 	reverse_proxy hawk-learn:3000
 }
 
